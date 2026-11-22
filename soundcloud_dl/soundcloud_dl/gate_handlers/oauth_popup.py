@@ -8,6 +8,8 @@ import re
 import urllib.parse
 from typing import TYPE_CHECKING
 
+from playwright.async_api import Error as PlaywrightError
+
 if TYPE_CHECKING:
     from collections.abc import Callable
 
@@ -53,6 +55,9 @@ _SC_ALLOW = (
 )
 
 
+_ALLOW_ATTEMPTS = 3
+
+
 async def _approve(popup: Page, gate_name: str) -> None:
     """Click the consent button on a loaded SoundCloud OAuth popup."""
     # Best-effort wait; on timeout fall through to query_selector below
@@ -60,14 +65,22 @@ async def _approve(popup: Page, gate_name: str) -> None:
     with contextlib.suppress(Exception):
         await popup.wait_for_selector(_SC_ALLOW, state="visible", timeout=15_000)
 
-    allow = await popup.query_selector(_SC_ALLOW)
-    if allow is None:
-        await _dump_buttons(popup, gate_name)
-        return
-
     logger.info("[%s] SoundCloud OAuth popup: clicking Allow", gate_name)
     await popup.wait_for_timeout(500)
-    await allow.click()
+    # The authorize page re-renders while it settles, so a button found once can be gone by
+    # the click ("not attached to the DOM"). Find it again each try.
+    for attempt in range(_ALLOW_ATTEMPTS):
+        allow = await popup.query_selector(_SC_ALLOW)
+        if allow is None:
+            await _dump_buttons(popup, gate_name)
+            return
+        try:
+            await allow.click()
+            break
+        except PlaywrightError as exc:
+            if "not attached" not in str(exc) or attempt == _ALLOW_ATTEMPTS - 1:
+                raise
+            await popup.wait_for_timeout(300)
     logger.info("[%s] SoundCloud OAuth popup: clicked Allow", gate_name)
     # Wait for the popup to redirect back to the gate host or close itself.
     # ToneDen redirects to toneden.io/auth/spotify/callback then closes;

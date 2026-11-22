@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import logging
 import pytest
+from playwright.async_api import Error as PlaywrightError
 
 from soundcloud_dl.gate_handlers.base import GateHandler
 from soundcloud_dl.gate_handlers.jev import DroploudHandler, InfluencePlannerHandler, JevHandler
@@ -139,6 +140,32 @@ async def test_a_consent_popup_is_still_approved_by_default():
     await handle_oauth_popup(popup, "hypeddit", approve=True)
 
     allow.click.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_an_allow_button_redrawn_before_the_click_is_found_again(caplog):
+    """SoundCloud's authorize page re-renders while it settles; the first handle goes stale."""
+    stale = MagicMock()
+    stale.click = AsyncMock(
+        side_effect=PlaywrightError("ElementHandle.click: Element is not attached to the DOM")
+    )
+    fresh = MagicMock()
+    fresh.click = AsyncMock()
+    popup = MagicMock()
+    popup.url = "https://secure.soundcloud.com/authorize?client_id=x"
+    popup.wait_for_load_state = AsyncMock()
+    popup.wait_for_selector = AsyncMock()
+    popup.wait_for_timeout = AsyncMock()
+    popup.wait_for_url = AsyncMock()
+    popup.is_closed = MagicMock(return_value=False)
+    popup.close = AsyncMock()
+    popup.query_selector = AsyncMock(side_effect=[stale, fresh])
+
+    with caplog.at_level(logging.INFO):
+        await handle_oauth_popup(popup, "droploud_jev", approve=True)
+
+    fresh.click.assert_awaited_once()
+    assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
 
 
 @pytest.mark.asyncio
