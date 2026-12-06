@@ -180,6 +180,7 @@ def ensure_chrome_running(  # noqa: PLR0913
     profile_dir: Path,
     port: int,
     headed: bool = False,
+    audible: bool = False,
     timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
     poll_interval_seconds: float = DEFAULT_POLL_INTERVAL_SECONDS,
 ) -> bool:
@@ -189,14 +190,15 @@ def ensure_chrome_running(  # noqa: PLR0913
 
     A session already up in the other mode is replaced rather than reused: a headed run
     started against a headless Chrome shows the user nothing to act on, and the login and
-    record flows depend on there being a window.
+    record flows depend on there being a window. `audible` is a headed window with sound,
+    its own mode for the same reason: an audio captcha can't be solved in a muted one.
 
     Returns True when this call started the browser, so the caller can shut down what it
     started and leave a session someone else is using alone.
 
     Raises ChromeBringupError if the port doesn't open within `timeout_seconds`.
     """
-    want = "headed" if headed else "headless"
+    want = "audible" if audible else "headed" if headed else "headless"
     if is_debug_port_open(port):
         if _running_mode(profile_dir, port) == want:
             logger.info("Chrome already running on port %d — reusing existing session.", port)
@@ -217,13 +219,14 @@ def ensure_chrome_running(  # noqa: PLR0913
         "--disable-blink-features=AutomationControlled",
         "--disable-session-crashed-bubble",
         "--disable-infobars",
+        *_NO_THROTTLE_ARGS,
+    ]
+    if not audible:
         # Gate pages embed the track's own player and several autoplay it. Headless has no
         # window to find and no tab strip to mute from, so the sound comes out of nowhere
         # with nothing on screen to trace it to.
-        "--mute-audio",
-        *_NO_THROTTLE_ARGS,
-    ]
-    if not headed:
+        args.append("--mute-audio")
+    if not (headed or audible):
         # The old headless had no profile support and no extensions; =new is the one that
         # keeps the saved SoundCloud session this whole flow depends on.
         args.append("--headless=new")

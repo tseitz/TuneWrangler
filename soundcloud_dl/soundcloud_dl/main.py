@@ -1021,8 +1021,8 @@ async def _run_batch(
 async def _run_login_bootstrap() -> None:
     """Open SoundCloud in attached Chrome and wait for manual login."""
     logger.info("Login session will persist in: %s", CHROME_PROFILE_DIR)
-    # A window is the whole point here: the user signs in by hand.
-    async with attached_browser(headed=True) as context:
+    # A window is the whole point here: the user signs in by hand, maybe past an audio captcha.
+    async with attached_browser(audible=True) as context:
         page = await context.new_page()
         await page.goto("https://soundcloud.com", wait_until="domcontentloaded", timeout=30_000)
         logger.info("Browser opened to SoundCloud for manual login.")

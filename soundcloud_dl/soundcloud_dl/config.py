@@ -64,6 +64,10 @@ GMAIL_CLIENT_SECRET = os.getenv("TUNEWRANGLER_SC_GMAIL_CLIENT_SECRET")
 # the window ask for one directly, whatever this says.
 HEADED = os.getenv("TUNEWRANGLER_SC_HEADED", "").lower() in ("1", "true", "yes")
 
+# Headed with sound, for a run where someone will solve an audio captcha. Never in .env:
+# gate pages autoplay their track, so a run left on it plays music to an empty room.
+AUDIBLE = os.getenv("TUNEWRANGLER_SC_AUDIBLE", "").lower() in ("1", "true", "yes")
+
 # ── Phase 2: Chrome bring-up (CDP attach) ─────────────────────────────────────
 CHROME_PATH: str = os.getenv(
     "TUNEWRANGLER_SC_CHROME_PATH",

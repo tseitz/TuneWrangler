@@ -323,7 +323,7 @@ async def inspect_gate(url: str, track_url: str | None = None) -> None:
         track_title = None
         warn_unlinked()
     # The unlock being measured is performed by hand, so this one always needs a window.
-    async with attached_browser(headed=True) as context:
+    async with attached_browser(audible=True) as context:
         page = await context.new_page()
         saves = _keep_downloads(
             context, page, DOWNLOAD_DIR or get_log_dir() / "downloads", track_title

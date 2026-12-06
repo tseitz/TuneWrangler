@@ -106,3 +106,22 @@ async def test_the_script_reaches_an_iframe():
             assert muted, "the player inside the gate's iframe was left audible"
         finally:
             await browser.close()
+
+
+@pytest.mark.asyncio
+async def test_an_audible_window_skips_the_muter_and_opens_headed():
+    with _attached() as context:
+        async with playwright_browser.attached_browser(audible=True):
+            pass
+        launch = playwright_browser.ensure_chrome_running.call_args.kwargs
+    context.add_init_script.assert_not_awaited()
+    assert launch["audible"] is True
+    assert launch["headed"] is True
+
+
+@pytest.mark.asyncio
+async def test_an_ordinary_run_launches_muted():
+    with _attached():
+        async with playwright_browser.attached_browser(audible=False):
+            pass
+        assert playwright_browser.ensure_chrome_running.call_args.kwargs["audible"] is False

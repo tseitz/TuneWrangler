@@ -21,6 +21,7 @@ from soundcloud_dl.chrome_bringup import (
 from soundcloud_dl.config import (
     ACTION_DELAY_MAX_MS,
     ACTION_DELAY_MIN_MS,
+    AUDIBLE,
     CHROME_DEBUG_PORT,
     CHROME_PATH,
     CHROME_PROFILE_DIR,
@@ -62,7 +63,9 @@ _EMPTY_TAB_URLS = frozenset(
 
 
 @contextlib.asynccontextmanager
-async def attached_browser(*, headed: bool | None = None) -> AsyncIterator[BrowserContext]:
+async def attached_browser(
+    *, headed: bool | None = None, audible: bool | None = None
+) -> AsyncIterator[BrowserContext]:
     """
     Async context manager yielding a BrowserContext attached to a real running Chrome.
 
@@ -80,12 +83,14 @@ async def attached_browser(*, headed: bool | None = None) -> AsyncIterator[Brows
     """
     # None means "whatever the config says". A caller that needs a human to look at the
     # window — login, auth, record, inspect, pause — passes True and overrides it.
-    want_headed = HEADED if headed is None else headed
+    want_audible = AUDIBLE if audible is None else audible
+    want_headed = want_audible or (HEADED if headed is None else headed)
     launched = ensure_chrome_running(
         chrome_path=CHROME_PATH,
         profile_dir=CHROME_PROFILE_DIR,
         port=CHROME_DEBUG_PORT,
         headed=want_headed,
+        audible=want_audible,
     )
     # Nothing was ever opened, so nothing is being held. Distinct from None, which the
     # read below uses to say it could not tell.
@@ -113,6 +118,7 @@ async def attached_browser(*, headed: bool | None = None) -> AsyncIterator[Brows
                     profile_dir=CHROME_PROFILE_DIR,
                     port=CHROME_DEBUG_PORT,
                     headed=want_headed,
+                    audible=want_audible,
                 )
                 browser = await pw.chromium.connect_over_cdp(
                     f"http://localhost:{CHROME_DEBUG_PORT}"
@@ -122,7 +128,8 @@ async def attached_browser(*, headed: bool | None = None) -> AsyncIterator[Brows
                 msg = "Connected to Chrome but no browser context found"
                 raise RuntimeError(msg)
             context = browser.contexts[0]
-            await _silence(context)
+            if not want_audible:
+                await _silence(context)
 
             try:
                 yield context

@@ -379,3 +379,51 @@ def test_only_listeners_are_ever_signalled():
     # lsof ORs its selection flags; without -a the state filter widens the match instead
     # of narrowing it, and every client comes back anyway.
     assert "-a" in argv
+
+
+def _launch_args(tmp_path, **mode) -> list[str]:
+    poll = {"n": 0}
+
+    def fake_is_open(_port: int) -> bool:
+        poll["n"] += 1
+        return poll["n"] > 1
+
+    with (
+        patch.object(chrome_bringup, "is_debug_port_open", side_effect=fake_is_open),
+        patch.object(chrome_bringup, "kill_chrome_on_port"),
+        patch.object(chrome_bringup, "pids_on_port", return_value=[1]),
+        patch("subprocess.Popen") as mock_popen,
+    ):
+        chrome_bringup.ensure_chrome_running(
+            chrome_path="/fake/chrome", profile_dir=tmp_path / "profile", port=9222, **mode
+        )
+    return mock_popen.call_args.args[0]
+
+
+def test_an_audible_window_can_be_heard_and_seen(tmp_path):
+    # A login window was muted, and SoundCloud's audio captcha could not be solved in it.
+    args = _launch_args(tmp_path, audible=True)
+    assert "--mute-audio" not in args
+    assert not any(a.startswith("--headless") for a in args)
+
+
+def test_a_headed_run_stays_muted(tmp_path):
+    assert "--mute-audio" in _launch_args(tmp_path, headed=True)
+
+
+def test_a_muted_window_is_restarted_for_an_audible_one(tmp_path):
+    profile_dir = tmp_path / "profile"
+    profile_dir.mkdir()
+    (profile_dir / chrome_bringup._MODE_MARKER).write_text("headed:4242")
+
+    with (
+        patch.object(chrome_bringup, "is_debug_port_open", return_value=True),
+        patch.object(chrome_bringup, "pids_on_port", return_value=[4242]),
+        patch.object(chrome_bringup, "kill_chrome_on_port") as mock_kill,
+        patch("subprocess.Popen") as mock_popen,
+    ):
+        chrome_bringup.ensure_chrome_running(
+            chrome_path="/fake/chrome", profile_dir=profile_dir, port=9222, audible=True
+        )
+    mock_kill.assert_called_once_with(9222)
+    assert "--mute-audio" not in mock_popen.call_args.args[0]
