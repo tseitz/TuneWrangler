@@ -24,8 +24,7 @@ GRANT = (
 
 @pytest.fixture(autouse=True)
 def _fresh_run(monkeypatch):
-    monkeypatch.setitem(droploud_session._state, "gave_up", "")
-    monkeypatch.setitem(droploud_session._state, "failures", 0)
+    monkeypatch.setattr(droploud_session, "_state", droploud_session._RunState())
     monkeypatch.setattr(droploud_session, "_SESSION_WAIT_S", 0.05)
     monkeypatch.setattr(droploud_session, "_SESSION_POLL_S", 0.01)
 

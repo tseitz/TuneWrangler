@@ -13,6 +13,7 @@ import asyncio
 import logging
 import time
 import urllib.parse
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from soundcloud_dl.gate_handlers.login_wall import LoginWallEncountered
@@ -49,7 +50,14 @@ _SC_SIGNED_OUT = (
     "then sign in at " + LOGIN_URL
 )
 
-_state = {"gave_up": "", "failures": 0}
+
+@dataclass
+class _RunState:
+    gave_up: str = ""
+    failures: int = 0
+
+
+_state = _RunState()
 
 
 def is_droploud_url(url: str) -> bool:
@@ -155,17 +163,17 @@ async def ensure_droploud_session(context: BrowserContext, gate_name: str) -> bo
     Raises LoginWallEncountered when droploud is signed out and stays that way. Only a 401
     starts a sign-in; any other answer runs the gate as it is.
     """
-    if _state["gave_up"]:
-        raise LoginWallEncountered(LOGIN_URL, _state["gave_up"], gate_name)
+    if _state.gave_up:
+        raise LoginWallEncountered(LOGIN_URL, _state.gave_up, gate_name)
     if await _session_status(context) != _HTTP_UNAUTHORIZED:
         return False
     logger.info("[%s] droploud is signed out; signing in through SoundCloud", gate_name)
     reason = await _sign_in(context, gate_name)
     if reason is not None:
         # A blip gets one more try on a later gate; a reason that will not change does not.
-        _state["failures"] += 1
-        if reason != _SIGNED_OUT or _state["failures"] >= _ATTEMPTS:
-            _state["gave_up"] = reason
+        _state.failures += 1
+        if reason != _SIGNED_OUT or _state.failures >= _ATTEMPTS:
+            _state.gave_up = reason
         raise LoginWallEncountered(LOGIN_URL, reason, gate_name)
     logger.info("[%s] droploud signed back in", gate_name)
     return True
