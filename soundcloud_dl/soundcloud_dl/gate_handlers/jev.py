@@ -12,10 +12,16 @@ reads everything else off the page.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
 
+from soundcloud_dl.gate_handlers.droploud_session import signed_in_before_gate
 from soundcloud_dl.gate_handlers.judgment import JudgmentGateHandler
+
+if TYPE_CHECKING:
+    from playwright.async_api import Page
+
+    from soundcloud_dl.gate_handlers.base import StepResult
 
 
 class JevHandler(JudgmentGateHandler):
@@ -67,6 +73,10 @@ class HypedditJevHandler(JevHandler):
 
 class DroploudHandler(JevHandler):
     gate_slug = "droploud_jev"
+
+    async def run(self, page: Page) -> dict[str, StepResult]:
+        await signed_in_before_gate(page, self.gate_name)
+        return await super().run(page)
 
 
 class TonedenJevHandler(JevHandler):

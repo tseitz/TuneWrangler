@@ -4,6 +4,9 @@ A login is the one thing this automation must never attempt. It holds no passwor
 hunting for a way past one walks it off the gate entirely: a droploud run reached Google's
 sign-in form, typed into it, and finished on a recaptcha. Stop instead and leave the tab
 open. A human signs in once; the saved session makes every later run ordinary.
+
+The one exception is droploud_session: droploud's "Continue with SoundCloud", which needs
+no password.
 """
 
 from __future__ import annotations

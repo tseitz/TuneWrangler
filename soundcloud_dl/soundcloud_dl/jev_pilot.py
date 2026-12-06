@@ -23,6 +23,7 @@ from soundcloud_dl.config import (
 from soundcloud_dl.gate_handlers import GateNotSupportedError, get_handler_for_url
 from soundcloud_dl.gate_handlers.base import GateHandler, StepResult
 from soundcloud_dl.gate_handlers.captcha import CaptchaEncountered
+from soundcloud_dl.gate_handlers.droploud_session import signed_in_before_gate
 from soundcloud_dl.gate_handlers.jev import gate_name_for
 from soundcloud_dl.gate_handlers.judgment import JudgmentGateHandler
 from soundcloud_dl.gate_handlers.login_wall import LoginWallEncountered
@@ -182,6 +183,7 @@ async def run_jev_pilot(  # noqa: PLR0915
         resuming = False
         try:
             try:
+                await signed_in_before_gate(page, handler.gate_name)
                 results = await handler.run(page)
             except CaptchaEncountered as e:
                 # Keep the follows: the tab stays open for a person to finish by hand, and
