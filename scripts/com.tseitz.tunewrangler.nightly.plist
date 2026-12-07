@@ -56,6 +56,10 @@
     <string>/Users/tseitz/.local/share/mise/shims:/Users/tseitz/.local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
     <key>HOME</key>
     <string>/Users/tseitz</string>
+    <!-- Paranoid mise drops trust when an upgrade changes its trust store, and an unattended
+         run can't answer the prompt. Trusts this repo for this job only. -->
+    <key>MISE_TRUSTED_CONFIG_PATHS</key>
+    <string>/Users/tseitz/code/projects/TuneWrangler</string>
   </dict>
 </dict>
 </plist>
