@@ -867,3 +867,71 @@ async def test_each_ask_logs_the_offered_keys_with_a_little_text(caplog) -> None
     assert "'long'='" + "x" * 30 + "'" in line
     assert "x" * 31 not in line
     assert "\n" not in line
+
+
+_DOWNLOAD = {"id": "gateDownloadButton", "text": "download"}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("placement", "offered"),
+    [({}, True), ({"covered": True}, False), ({"visible": False}, False)],
+)
+async def test_already_unlocked_is_offered_only_when_the_download_is_clickable(
+    placement, offered
+) -> None:
+    handler = _handler()
+    handler._client, sent = _client_answering("continue", 0.9)
+    page = types.SimpleNamespace(url="https://pl8list.com/aiser/track")
+    snapshot = {"dl": _el("dl", **_DOWNLOAD, **placement), "continue": _el("continue")}
+    assert judgment_module.find_download_target(snapshot) is not None
+
+    await handler._ask_choice(page, snapshot)
+
+    assert ("already_unlocked" in sent["questions"]["next_action"].criteria) is offered
+
+
+@pytest.mark.asyncio
+async def test_a_download_hidden_earlier_is_not_blamed_for_a_later_failure() -> None:
+    handler = _handler()
+    handler._why_hidden = AsyncMock()
+    page = MagicMock()
+    hidden = {"dl": _el("dl", **_DOWNLOAD, covered=True)}
+
+    await handler._maybe_download(page, hidden, {}, 1)
+    assert "never came on screen" in handler._terminal_reason("no_progress")
+
+    await handler._maybe_download(page, {"verify": _el("verify")}, {}, 2)
+    assert handler._terminal_reason("no_progress") == "no_progress"
+
+    await handler._maybe_download(page, hidden, {}, 3)
+    handler._why_hidden.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("download", "button", "dead", "offered"),
+    [
+        ({"covered": True}, {}, frozenset(), ["go"]),
+        ({"covered": True}, {}, frozenset({"go"}), ["artist"]),
+        ({"covered": True}, {"disabled": True}, frozenset(), ["artist"]),
+        ({"covered": True}, {"text": "Continue with Spotify"}, frozenset(), ["artist", "go"]),
+        ({}, {}, frozenset(), ["dl", "artist", "go"]),
+    ],
+)
+async def test_a_dialog_over_the_download_offers_only_its_continue(
+    download, button, dead, offered
+) -> None:
+    """pl8list's dialog names the artists its continue button follows, each one a link."""
+    handler = _handler()
+    handler._client, sent = _client_answering("go", 0.9)
+    page = types.SimpleNamespace(url="https://pl8list.com/aiser/track")
+    snapshot = {
+        "dl": _el("dl", **_DOWNLOAD, **download),
+        "artist": _el("artist", tag="a", text="aiser", href="https://soundcloud.com/aiser-dubz"),
+        "go": _el("go", **({"text": "continue"} | button)),
+    }
+
+    await handler._ask_choice(page, snapshot, dead)
+
+    assert [e["key"] for e in sent["state"]["elements"]] == offered

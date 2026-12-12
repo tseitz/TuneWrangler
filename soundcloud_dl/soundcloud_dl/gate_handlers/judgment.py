@@ -339,6 +339,24 @@ def _reachable(el: dict[str, Any]) -> bool:
     return el["visible"] and not el.get("covered", False)
 
 
+def _dialog_continue(
+    snapshot: dict[str, dict[str, Any]], live: dict[str, dict[str, Any]]
+) -> dict[str, dict[str, Any]]:
+    """The continue button of a dialog covering the download, or nothing.
+
+    `live` must already leave out dead keys: a continue that did nothing then stops matching,
+    and the dialog's other controls are offered again.
+    """
+    download = find_download_target(snapshot)
+    if download is None or not download.get("covered", False):
+        return {}
+    return {
+        k: el
+        for k, el in live.items()
+        if el["tag"] == "button" and el["text"].strip().lower() == "continue"
+    }
+
+
 def _same_page(a: dict[str, dict[str, Any]], b: dict[str, dict[str, Any]]) -> bool:
     """Whether two snapshots show the same page, ignoring `covered`.
 
@@ -416,6 +434,7 @@ class JudgmentGateHandler(GateHandler):
         # A download that is enabled but parked off-screen, remembered so the run can say so
         # as its terminal reason instead of a bare "no progress".
         self._offscreen_download: str | None = None
+        self._explained_hidden = False
         # Downloads the page started on its own, drained by the turn loop. See _watch_downloads.
         self._caught: list[Any] = []
         self._off_gate_returns = 0
@@ -606,14 +625,15 @@ class JudgmentGateHandler(GateHandler):
         # of the links above it have been opened, and the model pressed it at 0.50 instead
         # of opening them.
         live = {k: el for k, el in offered.items() if k not in dead_keys and not el.get("disabled")}
+        live = _dialog_continue(snapshot, live) or live
         criteria: dict[str, str | None] = {
             key: self._describe(el) for key, el in (live or offered).items()
         }
-        # Only offered when a download control is actually on screen. Left always-available,
-        # the model picked it once the page's actions were done — which on a carousel gate
-        # is several pages too early, and the loop then stalled looking for a button that
-        # had not been reached.
-        if find_download_target(snapshot) is not None:
+        # Only offered when a click would land on the download: under a dialog, the click hits
+        # the backdrop and closes the dialog. Left always-available, the model picked it
+        # once the page's actions were done — which on a carousel gate is several pages too
+        # early, and the loop then stalled looking for a button that had not been reached.
+        if _visible_download_key(snapshot) is not None:
             criteria[_ALREADY_UNLOCKED] = (
                 "The real free-download link/button is already enabled and ready to click; "
                 "no further element needs interaction."
@@ -1284,9 +1304,10 @@ class JudgmentGateHandler(GateHandler):
         target, deferred = self._defer_offscreen_download(find_download_target(snapshot), i)
         # Once per run, not once per turn: the carousel offers the same hidden button every
         # turn, and re-reporting why it is hidden buries the rest of the log.
-        if deferred is not None and self._offscreen_download is None:
+        if deferred is not None and not self._explained_hidden:
+            self._explained_hidden = True
             await self._why_hidden(page, deferred)
-        self._offscreen_download = deferred or self._offscreen_download
+        self._offscreen_download = deferred
         if target is None or not self._download_due(target["key"], i):
             return download_key, "not_ready"
         self._download_attempts[target["key"]] = self._download_attempts.get(target["key"], 0) + 1
