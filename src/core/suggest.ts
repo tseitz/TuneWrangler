@@ -12,6 +12,7 @@ const DEFAULT_MAX_USD = 0.25;
 /** A nightly run holds the rename lock; a stalled call must not hold it forever. */
 const CALL_TIMEOUT_MS = 180_000;
 const AUTH_TIMEOUT_MS = 30_000;
+const VERSION_TIMEOUT_MS = 30_000;
 
 const SYSTEM_PROMPT =
   "You name DJ music files to one owner's exact convention. Reply only through the structured output.";
@@ -114,16 +115,24 @@ function childEnv(): Record<string, string> {
 }
 
 /** Where the claude binary is: launchd's PATH lacks ~/.local/bin, so look there too. */
-export async function resolveClaudeBin(): Promise<string | undefined> {
+export async function resolveClaudeBin(timeoutMs = VERSION_TIMEOUT_MS): Promise<string | undefined> {
   const configured = Deno.env.get("TUNEWRANGLER_CLAUDE_BIN")?.trim();
   const home = Deno.env.get("HOME") ?? "";
   for (const candidate of [configured, "claude", `${home}/.local/bin/claude`]) {
     if (!candidate) continue;
     try {
-      const out = await new Deno.Command(candidate, { args: ["--version"], stdout: "null", stderr: "null" })
-        .output();
+      const out = await new Deno.Command(candidate, {
+        args: ["--version"],
+        stdout: "null",
+        stderr: "null",
+        signal: AbortSignal.timeout(timeoutMs),
+      }).output();
       if (out.success) return candidate;
     } catch (error) {
+      if (error instanceof DOMException && error.name === "TimeoutError") {
+        console.warn(`Warning: ${candidate} --version gave no answer in ${timeoutMs / 1000}s; skipping it`);
+        continue;
+      }
       if (!(error instanceof Deno.errors.NotFound)) throw error;
     }
   }

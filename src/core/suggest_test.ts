@@ -5,6 +5,7 @@ import {
   type ClaudeRunner,
   inventsWords,
   parseClaudeOutput,
+  resolveClaudeBin,
   sameName,
   suggestNames,
 } from "./suggest.ts";
@@ -137,4 +138,22 @@ Deno.test("the prompt carries tags, SoundCloud credits and the &-names list", ()
     parserName: "A - B - T.m4a",
   }]);
   assertEquals(["RULES", 'artist="A"', "soundcloud credits: artist A x C", "Joey Valence & Brae"].every((s) => prompt.includes(s)), true);
+});
+
+Deno.test("a claude that never answers --version is skipped, not waited on", async () => {
+  const dir = await Deno.makeTempDir();
+  const hung = `${dir}/claude`;
+  await Deno.writeTextFile(hung, "#!/bin/sh\nexec /bin/sleep 30\n");
+  await Deno.chmod(hung, 0o755);
+  const saved = ["TUNEWRANGLER_CLAUDE_BIN", "HOME", "PATH"].map((k) => [k, Deno.env.get(k)] as const);
+  Deno.env.set("TUNEWRANGLER_CLAUDE_BIN", hung);
+  Deno.env.set("HOME", dir);
+  Deno.env.set("PATH", "");
+  try {
+    const started = Date.now();
+    assertEquals(await resolveClaudeBin(300), undefined);
+    assertEquals(Date.now() - started < 5_000, true);
+  } finally {
+    for (const [k, v] of saved) v === undefined ? Deno.env.delete(k) : Deno.env.set(k, v);
+  }
 });

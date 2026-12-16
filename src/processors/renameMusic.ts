@@ -112,6 +112,7 @@ if (args.suggest && (args.prune || args.apply || args.move)) {
 }
 
 // --suggest asked for claude, so a missing one stops the run; --auto falls back to the parser.
+if (args.suggest || args.auto) console.log("Checking the claude CLI...");
 const claudeBin = args.suggest || args.auto ? await resolveClaudeBin() : undefined;
 const claudeProblem = args.suggest || args.auto ? await claudeUnavailable(claudeBin) : undefined;
 if (args.suggest && claudeProblem) {
@@ -164,15 +165,19 @@ function isJudgeCandidate(entry: ManifestEntry): boolean {
 async function runDryRun(manifestOverride?: string, { auto = false } = {}): Promise<string> {
   await requireFolders(envFolders("downloaded", "itunes", "djMusic", ...(auto ? ["backup" as const] : [])));
   assertSoundcloudDirMatches();
+  console.log(`Reading the Collection: ${cacheDir}`);
   const cache = await cacheMusic(cacheDir);
+  console.log("Reading the SoundCloud track index...");
   const soundcloud = await loadSoundcloudIndex();
   const built: BuildResult[] = [];
 
+  console.log(`Listing source folders under ${startDir}`);
   const listing = await listSourceFiles({ downloaded: startDir, itunes: itunesDir });
   for (const warning of listing.warnings) console.warn(`Warning: ${warning}`);
   for (const folder of listing.ignoredFolders) console.log(`Ignoring folder (not a source): ${startDir}${folder}/`);
   for (const file of listing.skipped) logWithBreak(`Skipping (unsupported extension): ${entryKey(file)}`);
 
+  console.log(`Reading tags of ${listing.files.length} files...`);
   for (const file of await readSourceTags(listing.files)) {
     const result = buildEntry(file, cache);
     if (!result) continue;
