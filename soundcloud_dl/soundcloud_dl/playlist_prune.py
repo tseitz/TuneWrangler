@@ -256,7 +256,13 @@ def _log_removals(log: dict[str, dict[str, Any]], urn: str, plan: PrunePlan) -> 
 async def _fetch_tracks(client: httpx.AsyncClient, urn: str) -> list[dict[str, Any]]:
     tracks: list[dict[str, Any]] = []
     url: str | None = f"/playlists/{urn}/tracks"
-    params: dict[str, Any] | None = {"linked_partitioning": "true", "limit": _PAGE_SIZE}
+    # Without blocked, a region-blocked track is left out of the list but still counted in
+    # track_count, and the update would drop it.
+    params: dict[str, Any] | None = {
+        "linked_partitioning": "true",
+        "limit": _PAGE_SIZE,
+        "access": "playable,preview,blocked",
+    }
     for _ in range(_MAX_PAGES):
         if not url:
             return tracks
@@ -302,8 +308,8 @@ async def fetch_playlist(client: httpx.AsyncClient) -> tuple[dict[str, Any], lis
         raise PruneError(msg)
     listed = [t.get("id") for t in playlist.get("tracks") or []]
     # Counts alone pass a repeated page that hides a missed one; the resolve body lists
-    # every track too, so the two reads have to agree track for track.
-    if listed and listed != [t["id"] for t in tracks]:
+    # every track but the blocked ones, so the two reads have to agree track for track.
+    if listed and listed != [t["id"] for t in tracks if t.get("access") != "blocked"]:
         msg = "The paged track list disagrees with the playlist's own list — not safe to update"
         raise PruneError(msg)
     return playlist, tracks

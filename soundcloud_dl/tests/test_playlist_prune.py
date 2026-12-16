@@ -224,12 +224,16 @@ class FakeSoundCloud:
         self.next_host = "https://api.soundcloud.com"
 
     def handle(self, request: httpx.Request) -> httpx.Response:
+        # Like SoundCloud: a blocked track is counted, but listed only when asked for.
+        unblocked = [t for t in self.tracks if t.get("access") != "blocked"]
         if request.url.path == "/resolve":
-            body = {"id": 1, "urn": URN, "track_count": self.track_count, "tracks": self.tracks}
+            body = {"id": 1, "urn": URN, "track_count": self.track_count, "tracks": unblocked}
             return httpx.Response(200, json=body)
         if request.url.path == f"/playlists/{URN}/tracks":
             if self.pages is None:
-                return httpx.Response(200, json={"collection": self.tracks, "next_href": None})
+                wanted = "blocked" in request.url.params.get("access", "")
+                listed = self.tracks if wanted else unblocked
+                return httpx.Response(200, json={"collection": listed, "next_href": None})
             n = int(request.url.params.get("page", "0"))
             nxt = f"{self.next_host}/playlists/{URN}/tracks?page={n + 1}" if n + 1 < len(self.pages) else None
             page = [self.tracks[i] for i in self.pages[n]]
@@ -441,3 +445,11 @@ async def test_a_repeated_page_that_hides_a_missed_one_is_caught(
     fake.put_allowed = False
     with pytest.raises(PruneError, match="disagrees"):
         await prune.prune_playlist(apply=True, allow_bulk=True)
+
+
+async def test_a_blocked_track_is_fetched_and_kept(world: tuple[FakeSoundCloud, Path]) -> None:
+    fake, _ = world
+    fake.tracks = [*fake.tracks, _track(4) | {"access": "blocked"}]
+    fake.track_count = 4
+    await prune.prune_playlist(apply=True, allow_bulk=True)
+    assert fake.puts == [[3, 4]]
