@@ -342,6 +342,63 @@ async def test_an_existing_folder_is_reused_without_a_request(save_root) -> None
     assert (existing / "keep.wav").read_bytes() == b"mine"
 
 
+async def test_refresh_copies_in_only_what_the_folder_lacks(save_root) -> None:
+    folder = save_root / "laylo" / SLUG
+    folder.mkdir(parents=True)
+    (folder / "old.wav").write_bytes(b"mine")
+    body = _zip({"old.wav": b"theirs", "new.wav": b"n", "sub/deep.wav": b"d"})
+
+    async with _client(_serve(body)) as client:
+        added = await laylo_drops.refresh(SPAG_LINK, folder, client=client)
+
+    assert sorted(p.relative_to(folder).as_posix() for p in added) == ["new.wav", "sub/deep.wav"]
+    assert (folder / "old.wav").read_bytes() == b"mine"
+    assert (folder / "new.wav").read_bytes() == b"n"
+    assert [p.name for p in (save_root / "laylo").iterdir()] == [SLUG]
+    assert _tmp_dir_is_empty()
+
+
+async def test_a_failed_refresh_leaves_the_folder_and_no_debris(save_root) -> None:
+    folder = save_root / "laylo" / SLUG
+    folder.mkdir(parents=True)
+    (folder / "old.wav").write_bytes(b"mine")
+
+    async with _client(_serve(b"<html>expired</html>", {"content-type": "text/html"})) as client:
+        with pytest.raises(LayloFetchError):
+            await laylo_drops.refresh(SPAG_LINK, folder, client=client)
+
+    assert [p.name for p in folder.iterdir()] == ["old.wav"]
+    assert [p.name for p in (save_root / "laylo").iterdir()] == [SLUG]
+    assert _tmp_dir_is_empty()
+
+
+async def test_refresh_skips_a_member_whose_folder_is_a_file_here(save_root) -> None:
+    folder = save_root / "laylo" / SLUG
+    folder.mkdir(parents=True)
+    (folder / "sub").write_bytes(b"a file, not a folder")
+    body = _zip({"sub/deep.wav": b"d", "new.wav": b"n"})
+
+    async with _client(_serve(body)) as client:
+        added = await laylo_drops.refresh(SPAG_LINK, folder, client=client)
+
+    assert [p.name for p in added] == ["new.wav"]
+    assert (folder / "sub").read_bytes() == b"a file, not a folder"
+
+
+async def test_refresh_refuses_a_file_link_without_a_request(save_root) -> None:
+    folder = save_root / "laylo" / SLUG
+    folder.mkdir(parents=True)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        pytest.fail("no request expected")
+
+    async with _client(handler) as client:
+        with pytest.raises(LayloFetchError):
+            await laylo_drops.refresh(
+                "https://www.dropbox.com/scl/fi/abc/x.wav?rlkey=k", folder, client=client
+            )
+
+
 async def test_the_slug_cannot_leave_the_laylo_folder(save_root) -> None:
     async with _client(_serve(_zip({"a.wav": b"a"}))) as client:
         folder = await laylo_drops.fetch(SPAG_LINK, "../../evil", client=client)

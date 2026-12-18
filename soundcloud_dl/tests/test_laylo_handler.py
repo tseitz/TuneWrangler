@@ -359,6 +359,95 @@ async def test_a_folder_of_several_unmatched_files_is_left_for_review(monkeypatc
     assert "folder kept" in handler.review_reason
 
 
+def _stale_drop(tmp_path, fetched_at):
+    folder = tmp_path / "drop"
+    folder.mkdir()
+    (folder / "one.wav").write_bytes(b"RIFF....WAVE")
+    (folder / "two.wav").write_bytes(b"RIFF....WAVE")
+    record = laylo_drops.DropRecord(
+        submitted_at=NOW, channel="email", link=LINK, folder=str(folder), fetched_at=fetched_at
+    )
+    laylo_drops.save(KEY, record)
+    return folder
+
+
+async def test_a_track_missing_from_an_old_fetch_is_fetched_again(monkeypatch, tmp_path):
+    folder = _stale_drop(tmp_path, NOW - 2 * 86400)
+
+    async def refresh(link, into):
+        assert link == LINK
+        new = into / "SPAG - BACK THEN.wav"
+        new.write_bytes(b"RIFF....WAVE")
+        return [new]
+
+    monkeypatch.setattr(laylo_drops, "refresh", refresh)
+    monkeypatch.setattr(laylo_drops, "save_dir", lambda: tmp_path / "out")
+    handler = _handler(track_title="SPAG - BACK THEN")
+    await handler.run(_Page())
+    assert handler.downloaded, handler.review_reason
+    assert (tmp_path / "out" / "SPAG - BACK THEN.wav").exists()
+    assert laylo_drops.load(KEY).refreshed_at > NOW - 60
+    assert folder.exists()
+
+
+async def test_a_recent_fetch_is_not_repeated(monkeypatch, tmp_path):
+    _stale_drop(tmp_path, time.time() - 60)
+
+    async def refresh(*_a, **_k):
+        pytest.fail("no refresh expected")
+
+    monkeypatch.setattr(laylo_drops, "refresh", refresh)
+    handler = _handler(track_title="SPAG - BACK THEN")
+    await handler.run(_Page())
+    assert not handler.downloaded
+    assert "folder kept" in handler.review_reason
+
+
+async def test_a_failed_refresh_says_so_in_the_review_reason(monkeypatch, tmp_path):
+    _stale_drop(tmp_path, NOW - 2 * 86400)
+
+    async def refresh(*_a, **_k):
+        raise laylo_drops.LayloFetchError("Dropbox answered HTTP 404")
+
+    monkeypatch.setattr(laylo_drops, "refresh", refresh)
+    handler = _handler(track_title="SPAG - BACK THEN")
+    await handler.run(_Page())
+    assert not handler.downloaded
+    assert "fetching the link again failed (Dropbox answered HTTP 404)" in handler.review_reason
+    assert laylo_drops.load(KEY).refreshed_at > NOW - 60
+
+
+async def test_a_failed_refresh_is_not_retried_within_the_half_day(monkeypatch, tmp_path):
+    _stale_drop(tmp_path, NOW - 2 * 86400)
+    calls = []
+
+    async def refresh(*_a, **_k):
+        calls.append(1)
+        raise OSError("disk full")
+
+    monkeypatch.setattr(laylo_drops, "refresh", refresh)
+    for _ in range(2):
+        handler = _handler(track_title="SPAG - BACK THEN")
+        await handler.run(_Page())
+        assert not handler.downloaded
+    assert calls == [1]
+
+
+async def test_a_deleted_drop_folder_is_not_fetched_again(monkeypatch, tmp_path):
+    folder = _stale_drop(tmp_path, NOW - 2 * 86400)
+    for f in folder.iterdir():
+        f.unlink()
+    folder.rmdir()
+
+    async def refresh(*_a, **_k):
+        pytest.fail("no refresh expected")
+
+    monkeypatch.setattr(laylo_drops, "refresh", refresh)
+    handler = _handler(track_title="SPAG - BACK THEN")
+    await handler.run(_Page())
+    assert "folder kept" in handler.review_reason
+
+
 async def test_a_code_with_nowhere_to_enter_it_is_reported(monkeypatch):
     from playwright.async_api import TimeoutError as PlaywrightTimeoutError
 

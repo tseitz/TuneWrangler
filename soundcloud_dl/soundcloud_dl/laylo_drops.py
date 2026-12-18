@@ -67,6 +67,8 @@ class DropRecord:
     sender: str | None = None
     #: "email" or "sms": which inbox the drop's link arrives in. None reads as "sms".
     channel: str | None = None
+    #: Last time the link was fetched again for a track the folder lacked, failed or not.
+    refreshed_at: float | None = None
 
 
 def drop_key(url: str) -> str:
@@ -298,6 +300,62 @@ async def fetch(link: str, slug: str, *, client: httpx.AsyncClient | None = None
         async with httpx.AsyncClient(follow_redirects=False, timeout=_FETCH_TIMEOUT) as own:
             return await _fetch(direct, name, root, dest, own)
     return await _fetch(direct, name, root, dest, client)
+
+
+def is_folder_link(link: str) -> bool:
+    direct = dropbox_direct(link)
+    return direct is not None and urllib.parse.urlparse(direct).path.startswith("/scl/fo/")
+
+
+async def refresh(
+    link: str, folder: Path, *, client: httpx.AsyncClient | None = None
+) -> list[Path]:
+    """Fetch a folder link again and copy in the files folder lacks. Returns the files added.
+
+    Laylo sends a drop's link once, but some artists keep adding to the shared folder. A file
+    already in folder is never replaced.
+    """
+    if not is_folder_link(link):
+        msg = "not a Dropbox shared folder link"
+        raise LayloFetchError(msg)
+    direct = cast("str", dropbox_direct(link))
+    name = _safe_slug(folder.name)
+    holder = Path(tempfile.mkdtemp(dir=folder.parent, prefix=f".{name}-refresh-"))
+    try:
+        if client is None:
+            async with httpx.AsyncClient(follow_redirects=False, timeout=_FETCH_TIMEOUT) as own:
+                fresh = await _fetch(direct, name, holder, holder / name, own)
+        else:
+            fresh = await _fetch(direct, name, holder, holder / name, client)
+        added = await asyncio.to_thread(_copy_missing, fresh, folder)
+    finally:
+        shutil.rmtree(holder, ignore_errors=True)
+    logger.info("Laylo folder %s: %d new file(s) from its link", folder, len(added))
+    return added
+
+
+def _copy_missing(src_root: Path, folder: Path) -> list[Path]:
+    added: list[Path] = []
+    for src in sorted(src_root.rglob("*")):
+        if not src.is_file():
+            continue
+        target = folder / src.relative_to(src_root)
+        try:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            out = target.open("xb")
+        except FileExistsError:
+            continue
+        except OSError as exc:
+            logger.warning("Skipping %s from the refreshed drop (%s)", target, exc)
+            continue
+        try:
+            with out, src.open("rb") as reader:
+                shutil.copyfileobj(reader, out)
+        except BaseException:
+            target.unlink(missing_ok=True)
+            raise
+        added.append(target)
+    return added
 
 
 async def fetch_file(link: str, dest_dir: Path, *, client: httpx.AsyncClient | None = None) -> Path:
@@ -604,10 +662,12 @@ __all__ = [
     "dropbox_direct",
     "fetch",
     "forget",
+    "is_folder_link",
     "known_senders",
     "load",
     "match_track",
     "place_match",
+    "refresh",
     "save",
     "save_dir",
     "used_gmail_ids",

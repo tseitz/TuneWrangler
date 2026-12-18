@@ -85,6 +85,8 @@ _ACK_DRAIN_S = 3.0
 _CODE_ACCEPT_WAIT_MS = 15_000
 # Past this a message is more likely spam than Laylo's; --laylo-forget RSVPs again.
 _LINK_WINDOW_S = 24 * 3600
+# One re-download per drop per half day, however many of its tracks miss.
+_REFRESH_AFTER_S = 12 * 3600
 
 
 def _is_submit_button(target: dict[str, Any]) -> bool:
@@ -424,6 +426,42 @@ class LayloHandler(JevHandler):
             sender=text.sender,
         )
 
+    def _match(self, folder: Path) -> Path | None:
+        match = laylo_drops.match_track(folder, self.track_title) if self.track_title else None
+        if match is not None:
+            return match
+        # A drop holding one track is that track, whatever the artist named the file.
+        audio = [
+            p
+            for p in folder.rglob("*")
+            if p.is_file() and p.suffix.lower() in _AUDIO_EXTS and not p.name.startswith("._")
+        ]
+        return audio[0] if len(audio) == 1 else None
+
+    def _refresh_link(self, record: laylo_drops.DropRecord, folder: Path) -> str | None:
+        """The drop's folder link when it is due a re-fetch, else None."""
+        link = record.link
+        if not self.track_title or link is None or not laylo_drops.is_folder_link(link):
+            return None
+        # Gone (deleted after review, or drive unplugged): a refresh would fetch it all again.
+        if not folder.is_dir():
+            return None
+        last = record.refreshed_at or record.fetched_at
+        if last is not None and time.time() - last < _REFRESH_AFTER_S:
+            return None
+        return link
+
+    async def _refresh(
+        self, key: str, record: laylo_drops.DropRecord, link: str, folder: Path
+    ) -> str:
+        """Re-fetch the drop's folder. Returns "" or a problem to add to the review reason."""
+        laylo_drops.save(key, replace(record, refreshed_at=time.time()))
+        try:
+            await laylo_drops.refresh(link, folder)
+        except (laylo_drops.LayloFetchError, OSError) as exc:
+            return f"; fetching the link again failed ({exc})"
+        return ""
+
     async def _finish(self, key: str, record: laylo_drops.DropRecord) -> None:
         if record.link is None:
             linked = await self._await_link(key, record)
@@ -451,17 +489,16 @@ class LayloHandler(JevHandler):
         assert record.folder is not None  # noqa: S101
 
         folder = Path(record.folder)
-        match = laylo_drops.match_track(folder, self.track_title) if self.track_title else None
+        match = self._match(folder)
+        refresh_problem = ""
+        link = self._refresh_link(record, folder)
+        if match is None and link is not None:
+            refresh_problem = await self._refresh(key, record, link, folder)
+            match = self._match(folder)
         if match is None:
-            # A drop holding one track is that track, whatever the artist named the file.
-            audio = [
-                p
-                for p in folder.rglob("*")
-                if p.is_file() and p.suffix.lower() in _AUDIO_EXTS and not p.name.startswith("._")
-            ]
-            match = audio[0] if len(audio) == 1 else None
-        if match is None:
-            self.review_reason = f"laylo: folder kept at {folder}; no single file matched"
+            self.review_reason = (
+                f"laylo: folder kept at {folder}; no single file matched{refresh_problem}"
+            )
             return
         placed = await asyncio.to_thread(
             laylo_drops.place_match, match, laylo_drops.save_dir(), str(self.track_title)
