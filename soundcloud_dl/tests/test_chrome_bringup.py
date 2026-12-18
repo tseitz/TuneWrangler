@@ -461,3 +461,24 @@ def test_a_direct_session_is_restarted_when_a_proxy_is_wanted(tmp_path):
         )
         mock_kill.assert_called_once()
         assert "--proxy-server=http://p.example:80" in mock_popen.call_args.args[0]
+
+
+def test_proxy_credentials_go_to_the_extension_not_the_command_line(tmp_path):
+    args = _launch_args(
+        tmp_path, proxy="http://p.example:80", proxy_auth=("user-US-{session}", "s3cret")
+    )
+    ext = tmp_path / "profile" / ".tunewrangler-proxy-auth"
+    assert f"--load-extension={ext}" in args
+    assert not any("s3cret" in a for a in args)
+    js = (ext / "background.js").read_text()
+    assert "s3cret" in js
+    assert "{session}" not in js
+
+
+def test_a_launch_without_proxy_auth_removes_old_credentials(tmp_path):
+    _launch_args(tmp_path, proxy="http://p.example:80", proxy_auth=("u", "s3cret"))
+    ext = tmp_path / "profile" / ".tunewrangler-proxy-auth"
+    assert ext.exists()
+    args = _launch_args(tmp_path, proxy="http://p.example:80")
+    assert not ext.exists()
+    assert not any(a.startswith("--load-extension") for a in args)

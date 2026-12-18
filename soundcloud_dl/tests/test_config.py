@@ -23,6 +23,8 @@ _CONFIG_ENV_VARS = (
     "TUNEWRANGLER_SC_CHROME_DEBUG_PORT",
     "TUNEWRANGLER_SC_CHROME_PROFILE_DIR",
     "TUNEWRANGLER_SC_PROXY",
+    "TUNEWRANGLER_SC_PROXY_USER",
+    "TUNEWRANGLER_SC_PROXY_PASSWORD",
     "TUNEWRANGLER_SC_DOWNLOAD_DIR",
     "TUNEWRANGLER_SC_DELAY_SECONDS",
     "TUNEWRANGLER_SC_ACTION_DELAY_MIN_MS",
@@ -239,3 +241,26 @@ def test_proxy_with_credentials_is_refused():
     # Chrome drops them silently and the run would go out direct.
     with pytest.raises(ValueError, match="no user:pass@"):
         _reload_config(TUNEWRANGLER_SC_PROXY="http://user:pw@p.example:80")
+
+
+def test_proxy_auth_unset_is_none():
+    assert _reload_config(TUNEWRANGLER_SC_PROXY="p.example:80").CHROME_PROXY_AUTH is None
+
+
+def test_proxy_auth_is_read_as_a_pair():
+    cfg = _reload_config(
+        TUNEWRANGLER_SC_PROXY="p.example:80",
+        TUNEWRANGLER_SC_PROXY_USER="u-{session}",
+        TUNEWRANGLER_SC_PROXY_PASSWORD="pw",
+    )
+    assert cfg.CHROME_PROXY_AUTH == ("u-{session}", "pw")
+
+
+def test_proxy_user_without_password_is_refused():
+    with pytest.raises(ValueError, match="go together"):
+        _reload_config(TUNEWRANGLER_SC_PROXY="p.example:80", TUNEWRANGLER_SC_PROXY_USER="u")
+
+
+def test_proxy_auth_without_a_proxy_is_refused():
+    with pytest.raises(ValueError, match="need TUNEWRANGLER_SC_PROXY"):
+        _reload_config(TUNEWRANGLER_SC_PROXY_USER="u", TUNEWRANGLER_SC_PROXY_PASSWORD="pw")

@@ -82,15 +82,32 @@ def _parse_proxy_env(name: str) -> str | None:
     if not val:
         return None
     if "@" in val:
-        # Chrome ignores credentials in --proxy-server, so the run would go out direct
-        # or stall on an auth prompt nobody sees. The proxy has to allow this IP instead.
-        msg = f"{name} must be host:port with no user:pass@ — allow this machine's IP instead"
+        # Chrome ignores credentials in --proxy-server: the run would go out direct or
+        # stall on an auth prompt nobody sees.
+        msg = f"{name} must be host:port, no user:pass@ — use TUNEWRANGLER_SC_PROXY_USER/_PASSWORD"
         raise ValueError(msg)
     return val
 
 
 # Bot Chrome's proxy, e.g. a residential one so a datacenter host isn't seen by its own IP.
 CHROME_PROXY: str | None = _parse_proxy_env("TUNEWRANGLER_SC_PROXY")
+
+
+def _parse_proxy_auth() -> tuple[str, str] | None:
+    user = os.getenv("TUNEWRANGLER_SC_PROXY_USER", "").strip()
+    password = os.getenv("TUNEWRANGLER_SC_PROXY_PASSWORD", "").strip()
+    if not (user or password):
+        return None
+    if not (user and password and CHROME_PROXY):
+        msg = (
+            "TUNEWRANGLER_SC_PROXY_USER and TUNEWRANGLER_SC_PROXY_PASSWORD go together, "
+            "and need TUNEWRANGLER_SC_PROXY"
+        )
+        raise ValueError(msg)
+    return user, password
+
+
+CHROME_PROXY_AUTH: tuple[str, str] | None = _parse_proxy_auth()
 
 _chrome_profile_env = os.getenv("TUNEWRANGLER_SC_CHROME_PROFILE_DIR", "").strip()
 CHROME_PROFILE_DIR: Path = (
