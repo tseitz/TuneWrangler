@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import logging
 import os
 import signal
@@ -181,6 +182,7 @@ def ensure_chrome_running(  # noqa: PLR0913
     port: int,
     headed: bool = False,
     audible: bool = False,
+    proxy: str | None = None,
     timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
     poll_interval_seconds: float = DEFAULT_POLL_INTERVAL_SECONDS,
 ) -> bool:
@@ -199,6 +201,10 @@ def ensure_chrome_running(  # noqa: PLR0913
     Raises ChromeBringupError if the port doesn't open within `timeout_seconds`.
     """
     want = "audible" if audible else "headed" if headed else "headless"
+    if proxy:
+        # Part of the mode so a Chrome already up on another route is restarted, not reused:
+        # a reused direct session would run the whole batch from the wrong IP.
+        want += "+proxy-" + hashlib.sha256(proxy.encode()).hexdigest()[:8]
     if is_debug_port_open(port):
         if _running_mode(profile_dir, port) == want:
             logger.info("Chrome already running on port %d — reusing existing session.", port)
@@ -221,6 +227,8 @@ def ensure_chrome_running(  # noqa: PLR0913
         "--disable-infobars",
         *_NO_THROTTLE_ARGS,
     ]
+    if proxy:
+        args.append(f"--proxy-server={proxy}")
     if not audible:
         # Gate pages embed the track's own player and several autoplay it. Headless has no
         # window to find and no tab strip to mute from, so the sound comes out of nowhere

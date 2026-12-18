@@ -25,6 +25,7 @@ from soundcloud_dl.config import (
     CHROME_DEBUG_PORT,
     CHROME_PATH,
     CHROME_PROFILE_DIR,
+    CHROME_PROXY,
     HEADED,
 )
 
@@ -91,6 +92,7 @@ async def attached_browser(
         port=CHROME_DEBUG_PORT,
         headed=want_headed,
         audible=want_audible,
+        proxy=CHROME_PROXY,
     )
     # Nothing was ever opened, so nothing is being held. Distinct from None, which the
     # read below uses to say it could not tell.
@@ -119,6 +121,7 @@ async def attached_browser(
                     port=CHROME_DEBUG_PORT,
                     headed=want_headed,
                     audible=want_audible,
+                    proxy=CHROME_PROXY,
                 )
                 browser = await pw.chromium.connect_over_cdp(
                     f"http://localhost:{CHROME_DEBUG_PORT}"

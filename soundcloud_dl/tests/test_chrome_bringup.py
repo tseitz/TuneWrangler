@@ -427,3 +427,37 @@ def test_a_muted_window_is_restarted_for_an_audible_one(tmp_path):
         )
     mock_kill.assert_called_once_with(9222)
     assert "--mute-audio" not in mock_popen.call_args.args[0]
+
+
+def test_a_proxy_is_passed_to_chrome(tmp_path):
+    args = _launch_args(tmp_path, proxy="http://p.example:80")
+    assert "--proxy-server=http://p.example:80" in args
+
+
+def test_no_proxy_means_no_proxy_flag(tmp_path):
+    args = _launch_args(tmp_path)
+    assert not any(a.startswith("--proxy-server") for a in args)
+
+
+def test_a_direct_session_is_restarted_when_a_proxy_is_wanted(tmp_path):
+    # Reusing it would run the batch from the machine's own IP.
+    profile_dir = tmp_path / "profile"
+    profile_dir.mkdir()
+    (profile_dir / chrome_bringup._MODE_MARKER).write_text("headless:4242")
+
+    with (
+        patch.object(chrome_bringup, "is_debug_port_open", return_value=True),
+        patch.object(chrome_bringup, "pids_on_port", return_value=[4242]),
+        patch.object(chrome_bringup, "kill_chrome_on_port") as mock_kill,
+        patch("subprocess.Popen") as mock_popen,
+    ):
+        chrome_bringup.ensure_chrome_running(
+            chrome_path="/fake/chrome",
+            profile_dir=profile_dir,
+            port=9222,
+            proxy="http://p.example:80",
+            timeout_seconds=0.1,
+            poll_interval_seconds=0.05,
+        )
+        mock_kill.assert_called_once()
+        assert "--proxy-server=http://p.example:80" in mock_popen.call_args.args[0]

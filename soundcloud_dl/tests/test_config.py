@@ -22,6 +22,7 @@ _CONFIG_ENV_VARS = (
     "TUNEWRANGLER_SC_CHROME_PATH",
     "TUNEWRANGLER_SC_CHROME_DEBUG_PORT",
     "TUNEWRANGLER_SC_CHROME_PROFILE_DIR",
+    "TUNEWRANGLER_SC_PROXY",
     "TUNEWRANGLER_SC_DOWNLOAD_DIR",
     "TUNEWRANGLER_SC_DELAY_SECONDS",
     "TUNEWRANGLER_SC_ACTION_DELAY_MIN_MS",
@@ -223,3 +224,18 @@ def test_laylo_state_files_live_under_the_log_dir():
     assert cfg.get_gmail_token_file() == log_dir / "gmail_token.json"
     assert cfg.get_laylo_drops_file() == log_dir / "laylo_drops.json"
     assert cfg.get_laylo_tmp_dir() == log_dir / "laylo_tmp"
+
+
+def test_proxy_unset_is_none():
+    assert _reload_config().CHROME_PROXY is None
+
+
+def test_proxy_host_port_is_kept():
+    cfg = _reload_config(TUNEWRANGLER_SC_PROXY="http://p.example:80")
+    assert cfg.CHROME_PROXY == "http://p.example:80"
+
+
+def test_proxy_with_credentials_is_refused():
+    # Chrome drops them silently and the run would go out direct.
+    with pytest.raises(ValueError, match="no user:pass@"):
+        _reload_config(TUNEWRANGLER_SC_PROXY="http://user:pw@p.example:80")

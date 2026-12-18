@@ -76,6 +76,22 @@ CHROME_PATH: str = os.getenv(
 
 CHROME_DEBUG_PORT: int = _parse_int_env("TUNEWRANGLER_SC_CHROME_DEBUG_PORT", 9222)
 
+
+def _parse_proxy_env(name: str) -> str | None:
+    val = os.getenv(name, "").strip()
+    if not val:
+        return None
+    if "@" in val:
+        # Chrome ignores credentials in --proxy-server, so the run would go out direct
+        # or stall on an auth prompt nobody sees. The proxy has to allow this IP instead.
+        msg = f"{name} must be host:port with no user:pass@ — allow this machine's IP instead"
+        raise ValueError(msg)
+    return val
+
+
+# Bot Chrome's proxy, e.g. a residential one so a datacenter host isn't seen by its own IP.
+CHROME_PROXY: str | None = _parse_proxy_env("TUNEWRANGLER_SC_PROXY")
+
 _chrome_profile_env = os.getenv("TUNEWRANGLER_SC_CHROME_PROFILE_DIR", "").strip()
 CHROME_PROFILE_DIR: Path = (
     Path(_chrome_profile_env).expanduser().resolve()
