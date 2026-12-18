@@ -489,7 +489,7 @@ def test_uniform_contexts_share_identical_core():
     sigs = {}
     for stem in UNIFORM_CONTEXTS:
         res = resolve_context(PLAYLIST_DATA / f"{stem}.json", PLAYLIST_DATA)
-        assert len(res.leaves) == 33, f"{stem} has {len(res.leaves)} leaves, expected 33"
+        assert len(res.leaves) == 34, f"{stem} has {len(res.leaves)} leaves, expected 34"
         sigs[stem] = _signature(res.leaves)
     assert len(set(sigs.values())) == 1, "lane roots do not share an identical core"
 
@@ -515,8 +515,8 @@ def test_library_total_is_within_expected_range():
     total = sum(
         len(resolve_context(f, PLAYLIST_DATA).leaves) for f in _context_files(PLAYLIST_DATA)
     )
-    # 17 lane roots * 33 + 4 Palate Cleanser folders * 33 + 6 Halloween 2026 folders (5 tags,
-    # My Set) * 33 + Gigs 7 + Recent Additions 4 + Go Through 3 + Halloween 2026 set phases and
-    # Doubles 6 = 911. Upper bound: the audit can't see minTracks, which skips the redundant
+    # 17 lane roots * 34 + 4 Palate Cleanser folders * 34 + 6 Halloween 2026 folders (5 tags,
+    # My Set) * 34 + Gigs 7 + Recent Additions 4 + Go Through 3 + Halloween 2026 set phases and
+    # Doubles 6 = 938. Upper bound: the audit can't see minTracks, which skips the redundant
     # lane at runtime.
-    assert total == 911, f"unexpected library total: {total}"
+    assert total == 938, f"unexpected library total: {total}"

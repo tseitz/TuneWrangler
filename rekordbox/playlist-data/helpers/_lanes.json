@@ -32,6 +32,7 @@
       { "name": "Feels", "operator": 1, "contains": ["Feels"], "minTracks": 10 },
       { "name": "Beats", "operator": 1, "contains": ["Beats"], "minTracks": 10 },
       { "name": "Vibes", "operator": 1, "contains": ["Vibes"], "minTracks": 10 },
+      { "name": "Approachable", "operator": 1, "contains": ["Approachable"], "minTracks": 10 },
       { "name": "Weapons", "operator": 1, "contains": ["Weapons"], "minTracks": 10 },
       { "name": "Party Hits", "operator": 1, "contains": ["Party Hits"], "minTracks": 10 }
     ]

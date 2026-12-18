@@ -8,7 +8,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-EXCLUDED = frozenset({"Weapons", "Party Hits"})
+EXCLUDED = frozenset({"Weapons", "Party Hits", "Approachable"})
 ARCHIVE_TAG = "Archive"
 SAMPLER_MARKER = "/rekordbox/Sampler/"
 AUTOTAG_MARKER = "Autotagged"

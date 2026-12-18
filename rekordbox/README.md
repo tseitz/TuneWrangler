@@ -49,7 +49,10 @@ tempo, with the mixed-tempo catch-alls last. Tempo itself is not encoded: sort b
 - Sub-genre lanes: Dub Deep, Dub Groovy, Dub Vocals, Dub Weird, Dub Trippy, Dub Organic, Dub
   Heavy, Dub Wobblers, Dub Sound System, Dub Reggae, Dubstep Heavy, Dubstep Weird, DnB Rollers,
   DnB Liquid, DnB Jump Up, DnB Dancefloor.
-- Weird (the WEIRD texture outside every named genre), Weapons, Party Hits.
+- Weird (the WEIRD texture outside every named genre), Approachable, Weapons, Party Hits.
+- Approachable is crowd-safe at any time and place; a situation root narrows it (Daytime ->
+  Approachable for a park set). Hand-tagged only: the auto-tagger never suggests it, and never
+  writes to a track that has it, same as Weapons and Party Hits.
 
 Textures (GROOVY, DEEP, HEAVY, ORGANIC, WEIRD, VOCALS, PALATE CLEANSER) are tags that combine
 with a genre inside a lane name, for example Dub + GROOVY. Dub Deep is Dub without GROOVY or HEAVY.
