@@ -436,7 +436,20 @@ def test_a_proxy_is_passed_to_chrome(tmp_path):
 
 def test_no_proxy_means_no_proxy_flag(tmp_path):
     args = _launch_args(tmp_path)
-    assert not any(a.startswith("--proxy-server") for a in args)
+    assert not any(a.startswith(("--proxy-server", "--proxy-bypass-list")) for a in args)
+
+
+def test_media_hosts_skip_the_proxy(tmp_path):
+    args = _launch_args(tmp_path, proxy="http://p.example:80")
+    (bypass,) = [a for a in args if a.startswith("--proxy-bypass-list=")]
+    assert "*.sndcdn.com" in bypass.split("=", 1)[1].split(";")
+
+
+def test_every_launch_loads_the_blocker(tmp_path):
+    for kwargs in ({}, {"proxy": "http://p.example:80", "proxy_auth": ("u", "pw")}):
+        args = _launch_args(tmp_path, **kwargs)
+        (load,) = [a for a in args if a.startswith("--load-extension=")]
+        assert any(".tunewrangler-blocker" in p for p in load.split("=", 1)[1].split(","))
 
 
 def test_a_direct_session_is_restarted_when_a_proxy_is_wanted(tmp_path):
@@ -468,7 +481,8 @@ def test_proxy_credentials_go_to_the_extension_not_the_command_line(tmp_path):
         tmp_path, proxy="http://p.example:80", proxy_auth=("user-US-{session}", "s3cret")
     )
     (ext,) = (tmp_path / "profile").glob(".tunewrangler-proxy-auth*")
-    assert f"--load-extension={ext}" in args
+    (load,) = [a for a in args if a.startswith("--load-extension=")]
+    assert str(ext) in load.split("=", 1)[1].split(",")
     assert not any("s3cret" in a for a in args)
     js = (ext / "background.js").read_text()
     assert "s3cret" in js
@@ -480,4 +494,4 @@ def test_a_launch_without_proxy_auth_removes_old_credentials(tmp_path):
     (ext,) = (tmp_path / "profile").glob(".tunewrangler-proxy-auth*")
     args = _launch_args(tmp_path, proxy="http://p.example:80")
     assert not ext.exists()
-    assert not any(a.startswith("--load-extension") for a in args)
+    assert not any(".tunewrangler-proxy-auth" in a for a in args)

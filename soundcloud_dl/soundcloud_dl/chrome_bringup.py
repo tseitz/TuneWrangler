@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 
 import httpx
 
+from soundcloud_dl.chrome_traffic import PROXY_BYPASS, write_blocker_extension
 from soundcloud_dl.proxy_auth import (
     remove_auth_extension,
     session_username,
@@ -211,7 +212,7 @@ def ensure_chrome_running(  # noqa: PLR0913
     if proxy:
         # Part of the mode so a Chrome already up on another route is restarted, not reused:
         # a reused direct session would run the whole batch from the wrong IP.
-        route = proxy + (f"|{proxy_auth[0]}" if proxy_auth else "")
+        route = proxy + ";".join(PROXY_BYPASS) + (f"|{proxy_auth[0]}" if proxy_auth else "")
         want += "+proxy-" + hashlib.sha256(route.encode()).hexdigest()[:8]
     if is_debug_port_open(port):
         if _running_mode(profile_dir, port) == want:
@@ -236,13 +237,16 @@ def ensure_chrome_running(  # noqa: PLR0913
         *_NO_THROTTLE_ARGS,
     ]
     if proxy:
-        args.append(f"--proxy-server={proxy}")
+        args += [f"--proxy-server={proxy}", f"--proxy-bypass-list={';'.join(PROXY_BYPASS)}"]
+    extensions = [write_blocker_extension(profile_dir)]
     if proxy and proxy_auth:
         user_template, password = proxy_auth
-        ext = write_auth_extension(profile_dir, session_username(user_template), password)
-        args.append(f"--load-extension={ext}")
+        extensions.append(
+            write_auth_extension(profile_dir, session_username(user_template), password)
+        )
     else:
         remove_auth_extension(profile_dir)
+    args.append("--load-extension=" + ",".join(str(e) for e in extensions))
     if not audible:
         # Gate pages embed the track's own player and several autoplay it. Headless has no
         # window to find and no tab strip to mute from, so the sound comes out of nowhere

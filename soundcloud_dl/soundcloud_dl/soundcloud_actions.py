@@ -8,6 +8,7 @@ functions drive soundcloud.com directly and verify against SoundCloud's own cont
 from __future__ import annotations
 
 import logging
+import urllib.parse
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -17,6 +18,7 @@ if TYPE_CHECKING:
     import httpx
     from playwright.async_api import BrowserContext, Page
 
+from soundcloud_dl.chrome_traffic import is_blocked
 from soundcloud_dl.config import PAGE_LOAD_WAIT_SECONDS
 from soundcloud_dl.gate_handlers.captcha import CaptchaEncountered, detect_captcha
 from soundcloud_dl.playwright_browser import new_page
@@ -77,31 +79,15 @@ _PROBE_JS = """
 
 _INTERESTING = ("like", "repost", "follow", "comment", "share", "more", "download")
 
-# Blocked for speed and quiet logs only. Blocking these does NOT fix the track page, which
-# renders its body in no profile here — "AF is not defined" turned out to be a symptom.
-_AD_HOSTS = (
-    "aditude.io",
-    "googletagservices.com",
-    "googlesyndication.com",
-    "doubleclick.net",
-    "adnxs.com",
-    "amazon-adsystem.com",
-    "criteo.com",
-    "pubmatic.com",
-    "rubiconproject.com",
-    "casalemedia.com",
-    "sharethrough.com",
-    "33across.com",
-    "alb.reddit.com",
-)
-
 
 async def block_ads(page: Page) -> None:
     """Drop ad requests before they can load the script that breaks track pages."""
     await page.route(
         "**/*",
         lambda route: (
-            route.abort() if any(h in route.request.url for h in _AD_HOSTS) else route.continue_()
+            route.abort()
+            if is_blocked(urllib.parse.urlsplit(route.request.url).hostname or "")
+            else route.continue_()
         ),
     )
 
