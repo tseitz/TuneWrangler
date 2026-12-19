@@ -118,6 +118,7 @@ async function chromeBusy(): Promise<boolean> {
 interface RunResult {
   code: number;
   output: string;
+  timedOut: boolean;
 }
 
 const HOUR = 3_600_000;
@@ -145,7 +146,9 @@ async function run(
     stdout: "piped",
     stderr: "piped",
   }).spawn();
+  let timedOut = false;
   const timer = setTimeout(() => {
+    timedOut = true;
     log.writeSync(enc.encode(`[timed out after ${timeoutMs / 60_000} min; killing]\n`));
     child.kill("SIGTERM");
   }, timeoutMs);
@@ -162,7 +165,7 @@ async function run(
   const { code } = await child.status;
   clearTimeout(timer);
   await log.write(enc.encode(`[exit ${code}]\n`));
-  return { code, output: `${out}\n${err}` };
+  return { code, output: `${out}\n${err}`, timedOut };
 }
 
 type StageResult = [Outcome, number | null, string | null];
@@ -207,12 +210,12 @@ async function pull(log: Deno.FsFile, remote: string, downloaded: string): Promi
 }
 
 async function rename(log: Deno.FsFile, state: NightlyState): Promise<StageResult> {
-  const { code, output } = await task(log, ["rM", "--auto"], HOUR);
+  const { code, output, timedOut } = await task(log, ["rM", "--auto"], HOUR / 2);
   state.renameManifest = lineAfter(output, "Manifest written:") ?? state.renameManifest;
   const applied = lineAfter(output, "Applied:");
   const claudeSkipped = lineWith(output, "claude second opinion skipped");
   const detail = [applied ? `applied ${applied}` : null, claudeSkipped].filter(Boolean).join("; ");
-  return [renameOutcome(code, applied !== null), code, detail || null];
+  return [renameOutcome(code, applied !== null, timedOut), code, detail || null];
 }
 
 async function prune(log: Deno.FsFile): Promise<StageResult> {

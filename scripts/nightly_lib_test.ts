@@ -49,8 +49,17 @@ Deno.test("a failing stage is given up on after 3 attempts; a retry costs none",
 });
 
 Deno.test("rM exit 1 counts as done only when it printed its apply summary; 75 is a retry", () => {
-  assertEquals([0, 1, 75, 2].map((c) => renameOutcome(c, true)), ["done", "done", "retry", "failed"]);
-  assertEquals(renameOutcome(1, false), "failed");
+  assertEquals([0, 1, 75, 2].map((c) => renameOutcome(c, true, false)), ["done", "done", "retry", "failed"]);
+  assertEquals(renameOutcome(1, false, false), "failed");
+});
+
+Deno.test("a rename killed by its timeout is retried for 12 hours without costing an attempt", () => {
+  assertEquals(renameOutcome(143, false, true), "retry");
+  let stage = freshState("d").stages.rename;
+  for (let i = 0; i < 23; i++) stage = settle(stage, renameOutcome(143, false, true), 143, null, MAX_DEFERRALS.rename);
+  assertEquals([stage.status, stage.attempts], ["pending", 0]);
+  stage = settle(stage, renameOutcome(143, false, true), 143, null, MAX_DEFERRALS.rename);
+  assertEquals(stage.status, "gave_up");
 });
 
 Deno.test("embed exit 1 is usable only when it printed its summary", () => {

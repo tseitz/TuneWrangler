@@ -217,7 +217,8 @@ with the playlist cache off; done only when `last_run.json` says the batch finis
 (`rM --auto`; exit 1 still counts, 75 retries) → **prune** (`--prune-playlist --apply`, never
 `--allow-bulk`) and **tag** (`rb:tag embed`, `suggest --new-tag-precision 0.5 --skip-applied`,
 `apply --yes --db-keep 7`; waits while Rekordbox is open). A failing stage is retried on later
-polls, up to 3 attempts a day. Once download, rename and prune have settled, one macOS notification
+polls, up to 3 attempts a day. A rename past 30 minutes (a busy drive) is killed and retried
+without costing an attempt, for up to 12 hours. Once download, rename and prune have settled, one macOS notification
 goes out and `logs/nightly/<date>.md` gets the report; output from every stage is in
 `logs/nightly/<date>.log` (kept 30 days). Once a day the report also counts tracks whose file name
 and Rekordbox disagree (`rb sync-names`, read-only; never fails the night). Rekordbox import

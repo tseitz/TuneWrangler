@@ -3,7 +3,7 @@ export type StageName = typeof STAGES[number];
 
 export const MAX_ATTEMPTS = 3;
 /** 4 hours of polls. Tag has no cap: Rekordbox may be open all day, and the notice doesn't wait for it. */
-export const MAX_DEFERRALS: Record<StageName, number> = { download: 8, rename: 8, prune: 8, tag: Infinity };
+export const MAX_DEFERRALS: Record<StageName, number> = { download: 8, rename: 24, prune: 8, tag: Infinity };
 /** 12 hours of polls: the droplet gets 3 tries of up to 3 hours each before it publishes a run. */
 export const REMOTE_DOWNLOAD_DEFERRALS = 24;
 export const TRY_LATER = 75;
@@ -71,8 +71,12 @@ export function settle(
   return { ...stage, status: attempts >= MAX_ATTEMPTS ? "gave_up" : "pending", attempts, lastExit: exit, detail };
 }
 
-/** rM also exits 1 after an apply with some failures; a crash exits 1 too, but prints no summary. */
-export function renameOutcome(exit: number, printedSummary: boolean): Outcome {
+/**
+ * rM also exits 1 after an apply with some failures; a crash exits 1 too, but prints no summary.
+ * A timeout is a drive too busy to list, not a broken run, so it costs no attempt.
+ */
+export function renameOutcome(exit: number, printedSummary: boolean, timedOut: boolean): Outcome {
+  if (timedOut) return "retry";
   if (exit === 0 || (exit === 1 && printedSummary)) return "done";
   return exit === TRY_LATER ? "retry" : "failed";
 }
