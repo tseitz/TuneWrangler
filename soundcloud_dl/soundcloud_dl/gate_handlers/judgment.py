@@ -181,6 +181,8 @@ _DEFAULT_GOAL = (
     "Some gates list what a button will do for you — 'click continue to: follow, like, "
     "repost…'. There the listed actions are that button's job, not yours: fill the form's "
     "fields and press the button, rather than opening the links it names. "
+    "A track whose price is crossed out and marked FREE has no download button: its 'buy' "
+    "button opens the free download, so pick it; never pick anything that asks for payment. "
     "Never pick anything that signs in, signs up, logs in, or creates an account: those lead "
     "off the gate and away from the download. If a Next button has already been clicked and "
     "the page did not "
