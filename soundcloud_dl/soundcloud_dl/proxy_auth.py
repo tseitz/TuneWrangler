@@ -6,6 +6,7 @@ import json
 import os
 import secrets
 import shutil
+import urllib.parse
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -50,6 +51,29 @@ chrome.webRequest.onAuthRequired.addListener(
 def session_username(template: str) -> str:
     """Fill `{session}` with a number new to each launch, so one launch keeps one exit IP."""
     return template.replace("{session}", str(secrets.randbelow(10**9)))
+
+
+_current_session: str | None = None
+
+
+def new_session(template: str) -> str:
+    """A fresh session username, which later API calls in this process share."""
+    global _current_session  # noqa: PLW0603
+    _current_session = session_username(template)
+    return _current_session
+
+
+def http_proxy_url(proxy: str | None, auth: tuple[str, str] | None) -> str | None:
+    """The proxy URL for an HTTP client, on the same exit IP as the last Chrome launch."""
+    if not proxy:
+        return None
+    scheme, _, hostport = proxy.rpartition("://")
+    scheme = scheme or "http"
+    if not auth:
+        return f"{scheme}://{hostport}"
+    user = _current_session or new_session(auth[0])
+    creds = f"{urllib.parse.quote(user, safe='')}:{urllib.parse.quote(auth[1], safe='')}"
+    return f"{scheme}://{creds}@{hostport}"
 
 
 def write_auth_extension(profile_dir: Path, username: str, password: str) -> Path:

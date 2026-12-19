@@ -6,6 +6,8 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+from soundcloud_dl.proxy_auth import http_proxy_url
+
 # Project root = TuneWrangler (parent of soundcloud_dl project dir)
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 load_dotenv(_PROJECT_ROOT / ".env")
@@ -108,6 +110,12 @@ def _parse_proxy_auth() -> tuple[str, str] | None:
 
 
 CHROME_PROXY_AUTH: tuple[str, str] | None = _parse_proxy_auth()
+
+
+def soundcloud_proxy_url() -> str | None:
+    """For SoundCloud API calls, so the account is seen from the same IP as the bot Chrome."""
+    return http_proxy_url(CHROME_PROXY, CHROME_PROXY_AUTH)
+
 
 _chrome_profile_env = os.getenv("TUNEWRANGLER_SC_CHROME_PROFILE_DIR", "").strip()
 CHROME_PROFILE_DIR: Path = (

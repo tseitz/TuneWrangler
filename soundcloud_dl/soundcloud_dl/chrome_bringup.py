@@ -15,8 +15,8 @@ import httpx
 
 from soundcloud_dl.chrome_traffic import PROXY_BYPASS, write_blocker_extension
 from soundcloud_dl.proxy_auth import (
+    new_session,
     remove_auth_extension,
-    session_username,
     write_auth_extension,
 )
 
@@ -234,6 +234,8 @@ def ensure_chrome_running(  # noqa: PLR0913
         "--disable-blink-features=AutomationControlled",
         "--disable-session-crashed-bubble",
         "--disable-infobars",
+        "--disable-background-networking",
+        "--disable-component-update",
         *_NO_THROTTLE_ARGS,
     ]
     if proxy:
@@ -241,9 +243,7 @@ def ensure_chrome_running(  # noqa: PLR0913
     extensions = [write_blocker_extension(profile_dir)]
     if proxy and proxy_auth:
         user_template, password = proxy_auth
-        extensions.append(
-            write_auth_extension(profile_dir, session_username(user_template), password)
-        )
+        extensions.append(write_auth_extension(profile_dir, new_session(user_template), password))
     else:
         remove_auth_extension(profile_dir)
     args.append("--load-extension=" + ",".join(str(e) for e in extensions))

@@ -31,7 +31,7 @@ from typing import TYPE_CHECKING, Any
 
 import httpx
 
-from soundcloud_dl.config import SOUNDCLOUD_API_BASE
+from soundcloud_dl.config import SOUNDCLOUD_API_BASE, soundcloud_proxy_url
 from soundcloud_dl.soundcloud_auth import load_access_token
 
 if TYPE_CHECKING:
@@ -102,6 +102,7 @@ async def api_client(
         },
         timeout=30.0,
         follow_redirects=True,
+        proxy=soundcloud_proxy_url(),
     ) as client:
         yield client
 

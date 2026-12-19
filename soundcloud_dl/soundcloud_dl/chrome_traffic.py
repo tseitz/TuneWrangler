@@ -20,8 +20,6 @@ PROXY_BYPASS = (
     "*.r2.cloudflarestorage.com",
     "*.r2.dev",
     "files.pl8list.com",
-    "*.gvt1.com",
-    "update.googleapis.com",
 )
 
 # Subdomains match too. Left off on purpose: cookielaw.org (SoundCloud's consent banner),

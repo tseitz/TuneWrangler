@@ -11,6 +11,7 @@ from soundcloud_dl.config import (
     SOUNDCLOUD_CLIENT_ID,
     SOUNDCLOUD_CLIENT_SECRET,
     SOUNDCLOUD_TOKEN_URL,
+    soundcloud_proxy_url,
 )
 
 logger = logging.getLogger("soundcloud_dl.playlist")
@@ -44,7 +45,7 @@ def _get_access_token(client_id: str, client_secret: str) -> str:
     """Obtain an access token via Client Credentials flow. Raises on failure."""
     credentials = f"{client_id}:{client_secret}"
     basic = base64.b64encode(credentials.encode()).decode()
-    with httpx.Client(follow_redirects=True) as client:
+    with httpx.Client(follow_redirects=True, proxy=soundcloud_proxy_url()) as client:
         resp = client.post(
             SOUNDCLOUD_TOKEN_URL,
             headers={
@@ -66,7 +67,7 @@ def _get_access_token(client_id: str, client_secret: str) -> str:
 
 def _resolve_playlist(playlist_url: str, token: str) -> dict:
     """Resolve a playlist URL to the playlist resource. Raises on failure or non-playlist."""
-    with httpx.Client(follow_redirects=True) as client:
+    with httpx.Client(follow_redirects=True, proxy=soundcloud_proxy_url()) as client:
         resp = client.get(
             RESOLVE_URL,
             params={"url": playlist_url},
@@ -135,7 +136,7 @@ def _tracks_from_playlist_data(data: dict) -> list[TrackItem]:
 
 def _fetch_next_page(url: str, token: str) -> tuple[dict, str | None]:
     """GET a playlist page (full URL); return (json data, next_href or None)."""
-    with httpx.Client(follow_redirects=True) as client:
+    with httpx.Client(follow_redirects=True, proxy=soundcloud_proxy_url()) as client:
         resp = client.get(
             url,
             headers={

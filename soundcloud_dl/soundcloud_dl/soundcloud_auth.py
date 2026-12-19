@@ -37,6 +37,7 @@ from soundcloud_dl.config import (
     TUNEWRANGLER_SC_PLAYLIST_URL,
     get_owner_token_file,
     get_token_file,
+    soundcloud_proxy_url,
 )
 
 if TYPE_CHECKING:
@@ -189,7 +190,7 @@ def _post_token(data: dict[str, str]) -> dict[str, Any]:
     # No redirect following. A 307/308 preserves the body, and the body here is the
     # authorization code, the PKCE verifier and the client secret. A token endpoint has no
     # business redirecting anyway.
-    with httpx.Client(follow_redirects=False) as client:
+    with httpx.Client(follow_redirects=False, proxy=soundcloud_proxy_url()) as client:
         resp = client.post(
             SOUNDCLOUD_TOKEN_URL,
             headers={
@@ -271,7 +272,7 @@ def load_access_token(token_file: Path | None = None, hint: str = "--sc-auth") -
 
 def _whoami(access_token: str) -> str:
     """The account a token belongs to, so a run can say who it is about to act as."""
-    with httpx.Client(follow_redirects=True) as client:
+    with httpx.Client(follow_redirects=True, proxy=soundcloud_proxy_url()) as client:
         resp = client.get(
             f"{SOUNDCLOUD_API_BASE}/me",
             headers={
@@ -314,7 +315,7 @@ async def _open_sign_in(stack: contextlib.AsyncExitStack, url: str) -> str:
 
 def _me_id(access_token: str) -> int:
     """The id of the account a token belongs to. Raises rather than guessing."""
-    with httpx.Client(follow_redirects=True) as client:
+    with httpx.Client(follow_redirects=True, proxy=soundcloud_proxy_url()) as client:
         resp = client.get(
             f"{SOUNDCLOUD_API_BASE}/me",
             headers={
@@ -334,7 +335,7 @@ def _playlist_owner_id(access_token: str) -> int:
     if not TUNEWRANGLER_SC_PLAYLIST_URL:
         msg = "TUNEWRANGLER_SC_PLAYLIST_URL is not set, so there is no owner to check against"
         raise SoundCloudAuthError(msg)
-    with httpx.Client(follow_redirects=True) as client:
+    with httpx.Client(follow_redirects=True, proxy=soundcloud_proxy_url()) as client:
         resp = client.get(
             f"{SOUNDCLOUD_API_BASE}/resolve",
             params={"url": TUNEWRANGLER_SC_PLAYLIST_URL.strip()},

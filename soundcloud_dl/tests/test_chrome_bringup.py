@@ -445,6 +445,24 @@ def test_media_hosts_skip_the_proxy(tmp_path):
     assert "*.sndcdn.com" in bypass.split("=", 1)[1].split(";")
 
 
+def test_api_calls_leave_from_the_launched_chromes_exit_ip(tmp_path):
+    from soundcloud_dl import proxy_auth
+
+    auth = ("user-US-{session}", "pw")
+    _launch_args(tmp_path, proxy="http://p.example:80", proxy_auth=auth)
+    (ext,) = (tmp_path / "profile").glob(".tunewrangler-proxy-auth*")
+    js = (ext / "background.js").read_text()
+    url = proxy_auth.http_proxy_url("http://p.example:80", auth)
+    user = url.split("//", 1)[1].split(":", 1)[0]
+    assert f'"username": "{user}"' in js
+
+
+def test_chrome_background_traffic_is_off(tmp_path):
+    args = _launch_args(tmp_path)
+    assert "--disable-background-networking" in args
+    assert "--disable-component-update" in args
+
+
 def test_every_launch_loads_the_blocker(tmp_path):
     for kwargs in ({}, {"proxy": "http://p.example:80", "proxy_auth": ("u", "pw")}):
         args = _launch_args(tmp_path, **kwargs)
