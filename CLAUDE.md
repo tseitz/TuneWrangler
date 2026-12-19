@@ -226,9 +226,10 @@ stays manual, so a download is tagged on the first run after it's imported.
 **Download on the droplet.** With `TUNEWRANGLER_SC_REMOTE` set (`gdrive:TuneWrangler`, an rclone
 remote), the download stage runs no Chrome: it `rclone move`s `<remote>/inbox` into
 `logs/nightly/inbox/`, moves the files into `<DOWNLOADED_PATH>soundcloud/` (never overwriting;
-a clash stays in the staging folder), and is done once `<remote>/state/last_run.json` is from
-today; an unclean one is final, and it waits up to 12 hours for one. It merges the droplet's
-`track_index.json` into the local one. The droplet (`scripts/droplet/setup.sh` provisions it)
+a clash is parked in `logs/nightly/inbox/kept/<date>/`), and is done once
+`<remote>/state/last_run.json` is from today; an unclean one is final, and it waits up to 12
+hours for one. From the droplet's `track_index.json` it takes only soundcloud.com entries for
+files now in that folder: prune trusts those URLs. The droplet (`scripts/droplet/setup.sh` provisions it)
 runs `scripts/droplet/nightly.sh` from cron every 30 minutes: up to 3 download attempts a day,
 files uploaded after each, the run record published only once the day settles. Laylo folders stay
 on the droplet and only new files go up. The bot's SoundCloud token refreshes wherever it is used,

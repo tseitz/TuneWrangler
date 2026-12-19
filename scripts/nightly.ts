@@ -36,7 +36,7 @@ import {
   STAGES,
   TRY_LATER,
 } from "./nightly_lib.ts";
-import { mergeTrackIndex, moveNew } from "./nightly_pull.ts";
+import { mergeTrackIndex, moveNew, stemsIn } from "./nightly_pull.ts";
 
 const REPO = new URL("..", import.meta.url).pathname;
 const LOG_DIR = join(REPO, "logs/nightly");
@@ -177,31 +177,30 @@ async function download(log: Deno.FsFile): Promise<StageResult> {
 }
 
 /**
- * Files first, then the run record: the droplet uploads its files before it publishes the record,
- * so a record from today means every file it downloaded is already on Drive.
+ * Run record first, then files: the droplet publishes the record only after its last upload, so a
+ * record from today means every file it downloaded is on Drive by the time the move runs.
  */
 async function pull(log: Deno.FsFile, remote: string, downloaded: string): Promise<StageResult> {
   const staging = join(LOG_DIR, "inbox");
   const rclone = Deno.env.get("TUNEWRANGLER_RCLONE_BIN") ?? "rclone";
-  const fetched = await run(log, rclone, ["move", `${remote}/inbox`, staging, "--delete-empty-src-dirs"], HOUR);
-  if (fetched.code !== 0) return ["failed", fetched.code, "rclone could not fetch the droplet's downloads"];
-  const { moved, kept } = await moveNew(join(staging, "soundcloud"), join(downloaded, "soundcloud"));
-  const enc = new TextEncoder();
-  await log.write(enc.encode(`pulled ${moved.length} file(s)${kept.length ? `; ${kept.length} already there, left in ${staging}` : ""}\n`));
-
   const record = await run(log, rclone, ["copy", `${remote}/state`, join(staging, "state")], HOUR / 12);
   if (record.code !== 0) return ["retry", record.code, "could not read the droplet's run record"];
   const lastRun = await readJson<LastRun>(join(staging, "state", "last_run.json"));
   const outcome = remoteDownloadOutcome(lastRun, new Date(`${today}T00:00:00`));
+
+  const fetched = await run(log, rclone, ["move", `${remote}/inbox`, join(staging, "inbox"), "--delete-empty-src-dirs"], HOUR);
+  if (fetched.code !== 0) return ["failed", fetched.code, "rclone could not fetch the droplet's downloads"];
+  const dest = join(downloaded, "soundcloud");
+  const { moved, kept } = await moveNew(join(staging, "inbox", "soundcloud"), dest, join(staging, "kept", today));
+  const note = kept.length ? `; ${kept.length} already there, parked in ${join(staging, "kept", today)}` : "";
+  await log.write(new TextEncoder().encode(`pulled ${moved.length} file(s)${note}\n`));
   if (outcome === "retry") return ["retry", null, "no finished droplet run yet today"];
 
-  const remoteIndex = await readJson<Record<string, unknown>>(join(staging, "state", "track_index.json"));
-  if (remoteIndex) {
-    const path = join(SC_LOGS, "track_index.json");
-    const merged = mergeTrackIndex((await readJson<Record<string, unknown>>(path)) ?? {}, remoteIndex);
-    await Deno.writeTextFile(`${path}.tmp`, JSON.stringify(merged, null, 2));
-    await Deno.rename(`${path}.tmp`, path);
-  }
+  const path = join(SC_LOGS, "track_index.json");
+  const remoteIndex = await readJson<unknown>(join(staging, "state", "track_index.json"));
+  const merged = mergeTrackIndex((await readJson<Record<string, unknown>>(path)) ?? {}, remoteIndex, await stemsIn(dest));
+  await Deno.writeTextFile(`${path}.tmp`, JSON.stringify(merged, null, 2));
+  await Deno.rename(`${path}.tmp`, path);
   // The report reads the local record.
   await Deno.copyFile(join(staging, "state", "last_run.json"), join(SC_LOGS, "last_run.json"));
   return [outcome, 0, lastRun?.error ?? null];

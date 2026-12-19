@@ -100,7 +100,8 @@ export function downloadOutcome(exit: number, lastRun: LastRun | null, startedAt
 
 /** The droplet publishes its run record only once its day is settled, so an unclean one is final. */
 export function remoteDownloadOutcome(lastRun: LastRun | null, dayStart: Date): Outcome {
-  if (!lastRun || new Date(lastRun.run_started_at).getTime() < dayStart.getTime()) return "retry";
+  const started = Date.parse(lastRun?.run_started_at ?? "");
+  if (!lastRun || !Number.isFinite(started) || started < dayStart.getTime()) return "retry";
   return lastRun.finished && !lastRun.stopped_early && !lastRun.error ? "done" : "gave_up";
 }
 

@@ -162,6 +162,7 @@ Deno.test("a droplet run waits until one from today is published; an unclean one
   assertEquals(remoteDownloadOutcome(lastRun(), dayStart), "done");
   assertEquals(remoteDownloadOutcome(lastRun({ stopped_early: true }), dayStart), "gave_up");
   assertEquals(remoteDownloadOutcome(lastRun({ error: "boom" }), dayStart), "gave_up");
+  assertEquals(remoteDownloadOutcome(lastRun({ run_started_at: "garbage" }), dayStart), "retry");
 });
 
 Deno.test("a gave_up outcome settles the stage at once", () => {

@@ -30,7 +30,8 @@ upload() {
   # So only files not sent before go up, or the laptop would get the whole folder every night.
   [ -d "$INBOX/laylo" ] || return 0
   touch "$LOGS/laylo-sent.txt"
-  (cd "$INBOX" && find laylo -type f ! -name '.*' | sort) >"$LOGS/laylo-now.txt"
+  # A file name from a drop's zip could hold a newline and break this line-per-file list.
+  (cd "$INBOX" && find laylo -type f ! -name '.*' ! -name '*[[:cntrl:]]*' | sort) >"$LOGS/laylo-now.txt"
   comm -13 "$LOGS/laylo-sent.txt" "$LOGS/laylo-now.txt" >"$LOGS/laylo-new.txt"
   [ -s "$LOGS/laylo-new.txt" ] || return 0
   rclone copy "$INBOX" "$REMOTE/inbox/soundcloud" --files-from "$LOGS/laylo-new.txt" >>"$log" 2>&1
@@ -44,6 +45,7 @@ publish() {
 }
 
 status=$(cat "$day" 2>/dev/null || echo 0)
+[[ $status =~ ^([0-9]+|done|gave_up)$ ]] || status=0
 case "$status" in
   done | gave_up)
     # Files left by an upload that failed after the run settled.

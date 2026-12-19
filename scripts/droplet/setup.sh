@@ -5,13 +5,19 @@
 #   git clone https://github.com/tseitz/TuneWrangler ~/TuneWrangler && ~/TuneWrangler/scripts/droplet/setup.sh
 #
 # Then by hand: copy the soundcloud_dl part of .env (TUNEWRANGLER_SC_HEADED=1,
-# TUNEWRANGLER_SC_DOWNLOAD_DIR=$HOME/inbox/soundcloud, TUNEWRANGLER_SC_CHROME_PATH=the chrome below),
-# `rclone config` a "gdrive" remote, and sign the bot in over VNC (deno task py --login).
+# TUNEWRANGLER_SC_DOWNLOAD_DIR=$HOME/inbox/soundcloud, TUNEWRANGLER_SC_CHROME_PATH=the chrome below)
+# and the bot's oauth_token.json (never owner_token.json), make a "gdrive" rclone remote with
+# scope = drive.file and the laptop remote's own client_id (a drive.file token reaches only what
+# rclone made, which is all the job needs), and sign the bot in over VNC (deno task py --login).
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 DENO_VERSION=2.6.9
-CHROME_ROOT="$HOME/.cache/tunewrangler/chrome"
+# Root-owned: the AppArmor rule below lifts a sandbox limit for whatever binary sits at this path.
+CHROME_ROOT=/opt/chrome-for-testing
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
 
 sudo timedatectl set-timezone America/St_Thomas
 sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
@@ -22,18 +28,18 @@ sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
 
 if [ "$("$HOME/.deno/bin/deno" --version 2>/dev/null | head -1 | cut -d' ' -f2)" != "$DENO_VERSION" ]; then
   mkdir -p "$HOME/.deno/bin"
-  curl -fsSL -o /tmp/deno.zip "https://github.com/denoland/deno/releases/download/v$DENO_VERSION/deno-x86_64-unknown-linux-gnu.zip"
-  unzip -oq /tmp/deno.zip -d "$HOME/.deno/bin"
+  curl -fsSL -o "$tmp/deno.zip" "https://github.com/denoland/deno/releases/download/v$DENO_VERSION/deno-x86_64-unknown-linux-gnu.zip"
+  unzip -oq "$tmp/deno.zip" -d "$HOME/.deno/bin"
 fi
 command -v uv >/dev/null || [ -x "$HOME/.local/bin/uv" ] || curl -LsSf https://astral.sh/uv/install.sh | sh
 command -v rclone >/dev/null || curl -fsSL https://rclone.org/install.sh | sudo bash
 
 ver=$(curl -fsS https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions.json | jq -r .channels.Stable.version)
 if [ ! -d "$CHROME_ROOT/$ver" ]; then
-  curl -fsSL -o /tmp/cft.zip "https://storage.googleapis.com/chrome-for-testing-public/$ver/linux64/chrome-linux64.zip"
-  mkdir -p "$CHROME_ROOT/$ver" && unzip -oq /tmp/cft.zip -d "$CHROME_ROOT/$ver"
+  curl -fsSL -o "$tmp/cft.zip" "https://storage.googleapis.com/chrome-for-testing-public/$ver/linux64/chrome-linux64.zip"
+  sudo mkdir -p "$CHROME_ROOT/$ver" && sudo unzip -oq "$tmp/cft.zip" -d "$CHROME_ROOT/$ver"
 fi
-ln -sfn "$CHROME_ROOT/$ver" "$CHROME_ROOT/current"
+sudo ln -sfn "$CHROME_ROOT/$ver" "$CHROME_ROOT/current"
 echo "chrome: $CHROME_ROOT/current/chrome-linux64/chrome ($ver)"
 
 # Ubuntu 24.04 blocks unprivileged user namespaces; without this Chrome dies with "No usable sandbox".
@@ -74,7 +80,7 @@ WantedBy=multi-user.target
 EOF
 if [ ! -f "$HOME/.vnc/passwd" ]; then
   mkdir -p "$HOME/.vnc"
-  pass=$(tr -dc a-z0-9 </dev/urandom | head -c 8)
+  pass=$(head -c 256 /dev/urandom | LC_ALL=C tr -dc a-z0-9 | head -c 8)
   x11vnc -storepasswd "$pass" "$HOME/.vnc/passwd" >/dev/null 2>&1
   chmod 600 "$HOME/.vnc/passwd"
   echo "VNC password: $pass"
@@ -85,4 +91,6 @@ sudo systemctl enable --now xvfb x11vnc
 line="*/30 * * * * $REPO/scripts/droplet/nightly.sh >>$REPO/logs/nightly/cron.log 2>&1"
 { crontab -l 2>/dev/null | grep -vF "scripts/droplet/nightly.sh" || true; echo "$line"; } | crontab -
 mkdir -p "$REPO/logs/nightly"
+chmod 700 "$REPO/logs"
+chmod 600 "$REPO/.env" "$REPO"/logs/soundcloud_dl/*token*.json 2>/dev/null || true
 echo "cron: $line"
