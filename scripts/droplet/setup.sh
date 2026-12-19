@@ -83,6 +83,6 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now xvfb x11vnc
 
 line="*/30 * * * * $REPO/scripts/droplet/nightly.sh >>$REPO/logs/nightly/cron.log 2>&1"
-( crontab -l 2>/dev/null | grep -vF "scripts/droplet/nightly.sh"; echo "$line" ) | crontab -
+{ crontab -l 2>/dev/null | grep -vF "scripts/droplet/nightly.sh" || true; echo "$line"; } | crontab -
 mkdir -p "$REPO/logs/nightly"
 echo "cron: $line"
