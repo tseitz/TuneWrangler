@@ -5,7 +5,8 @@
 #   git clone https://github.com/tseitz/TuneWrangler ~/TuneWrangler && ~/TuneWrangler/scripts/droplet/setup.sh
 #
 # Then by hand: copy the soundcloud_dl part of .env (TUNEWRANGLER_SC_HEADED=1,
-# TUNEWRANGLER_SC_DOWNLOAD_DIR=$HOME/inbox/soundcloud, TUNEWRANGLER_SC_CHROME_PATH=the chrome below)
+# TUNEWRANGLER_SC_DOWNLOAD_DIR=$HOME/inbox/soundcloud, TUNEWRANGLER_SC_CHROME_PATH=the chrome below,
+# TUNEWRANGLER_SC_CHROME_PROFILE_DIR outside the repo, so a re-clone keeps the bot's logins)
 # and the bot's oauth_token.json (never owner_token.json), make a "gdrive" rclone remote with
 # scope = drive.file and the laptop remote's own client_id (a drive.file token reaches only what
 # rclone made, which is all the job needs), and sign the bot in over VNC (deno task py --login).
