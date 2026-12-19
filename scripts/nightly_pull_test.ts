@@ -38,7 +38,7 @@ Deno.test("moveNew skips symlinks", async () => {
   assertEquals(await moveNew(from, to, join(to, "kept")), { moved: [], kept: [] });
 });
 
-Deno.test("the droplet's track index adds only SoundCloud records for files that are here", () => {
+Deno.test("the droplet's track index adds only SoundCloud records for files here, never over local ones", () => {
   const sc = (u: string) => ({ url: u, uploader: "x" });
   const remote = {
     here: sc("https://soundcloud.com/a/b"),
@@ -48,6 +48,8 @@ Deno.test("the droplet's track index adds only SoundCloud records for files that
   };
   const merged = mergeTrackIndex({ old: 1 }, remote, new Set(["here", "here too", "third"]));
   assertEquals(merged, { old: 1, here: sc("https://soundcloud.com/a/b") });
+  const kept = mergeTrackIndex({ here: sc("https://soundcloud.com/mine") }, remote, new Set(["here"]));
+  assertEquals(kept, { here: sc("https://soundcloud.com/mine") });
   assertEquals(mergeTrackIndex({ old: 1 }, [1, 2], new Set(["0"])), { old: 1 });
 });
 

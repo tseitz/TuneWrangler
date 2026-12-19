@@ -229,7 +229,7 @@ remote), the download stage runs no Chrome: it `rclone move`s `<remote>/inbox` i
 a clash is parked in `logs/nightly/inbox/kept/<date>/`), and is done once
 `<remote>/state/last_run.json` is from today; an unclean one is final, and it waits up to 12
 hours for one. From the droplet's `track_index.json` it takes only soundcloud.com entries for
-files now in that folder: prune trusts those URLs. The droplet (`scripts/droplet/setup.sh` provisions it)
+files now in that folder, never over a local entry: prune trusts those URLs. The droplet (`scripts/droplet/setup.sh` provisions it)
 runs `scripts/droplet/nightly.sh` from cron every 30 minutes: up to 3 download attempts a day,
 files uploaded after each, the run record published only once the day settles. Laylo folders stay
 on the droplet and only new files go up. The bot's SoundCloud token refreshes wherever it is used,

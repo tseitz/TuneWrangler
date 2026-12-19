@@ -60,8 +60,9 @@ function isFacts(value: unknown): boolean {
 }
 
 /**
- * Takes the droplet's entry only for a file that is here to name, and only if it is a SoundCloud
- * record: prune trusts these URLs as proof a track is collected, and removes it with the owner token.
+ * Adds the droplet's entry only for a file that is here to name, only if it is a SoundCloud record,
+ * and never over a local one: prune trusts these URLs as proof a track is collected, and removes
+ * it with the owner token.
  */
 export function mergeTrackIndex(
   local: Record<string, unknown>,
@@ -70,7 +71,7 @@ export function mergeTrackIndex(
 ): Record<string, unknown> {
   if (typeof remote !== "object" || remote === null || Array.isArray(remote)) return local;
   const taken = Object.entries(remote).filter(([stem, facts]) => stemsHere.has(stem) && isFacts(facts));
-  return { ...local, ...Object.fromEntries(taken) };
+  return { ...Object.fromEntries(taken), ...local };
 }
 
 /** File names without extension, as track_index.json keys them. */
