@@ -190,6 +190,7 @@ def make_essentia_embedder(model_dir: Path) -> tuple[EmbedFn, list[str]]:
     models.ensure_models(model_dir)
     try:
         std: Any = importlib.import_module("essentia.standard")
+        log: Any = importlib.import_module("essentia").log
     except ImportError as exc:
         raise RuntimeError(
             "essentia is not installed; run via `deno task rb:tag` (uses the tagging extra)"
@@ -212,7 +213,13 @@ def make_essentia_embedder(model_dir: Path) -> tuple[EmbedFn, list[str]]:
 
     def embed(path: str) -> Vectors:
         audio = std.MonoLoader(filename=path, sampleRate=16000, resampleQuality=4)()
-        patches = emb_model(audio)
+        # The effnet model logs a "No network created" warning per audio frame, ~8k a track.
+        was_on = log.warningActive
+        log.warningActive = False
+        try:
+            patches = emb_model(audio)
+        finally:
+            log.warningActive = was_on
         return (
             patches.mean(0),
             genre_model(patches).mean(0),
