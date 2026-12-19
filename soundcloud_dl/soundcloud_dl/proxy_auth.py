@@ -53,8 +53,12 @@ def session_username(template: str) -> str:
 
 
 def write_auth_extension(profile_dir: Path, username: str, password: str) -> Path:
-    ext = profile_dir / EXTENSION_DIR_NAME
-    ext.mkdir(parents=True, exist_ok=True)
+    remove_auth_extension(profile_dir)
+    # A new folder each launch: an unpacked extension's ID comes from its path, and Chrome keeps
+    # running the service worker it cached for an ID (old credentials, old exit IP) even after
+    # the file and the manifest version change.
+    ext = profile_dir / f"{EXTENSION_DIR_NAME}-{secrets.token_hex(4)}"
+    ext.mkdir(parents=True)
     ext.chmod(0o700)
     (ext / "manifest.json").write_text(json.dumps(_MANIFEST))
     js = _BACKGROUND_JS.replace(
@@ -69,6 +73,5 @@ def write_auth_extension(profile_dir: Path, username: str, password: str) -> Pat
 
 def remove_auth_extension(profile_dir: Path) -> None:
     """Take the credentials off disk once a launch no longer needs them."""
-    ext = profile_dir / EXTENSION_DIR_NAME
-    if ext.exists():
+    for ext in profile_dir.glob(f"{EXTENSION_DIR_NAME}*"):
         shutil.rmtree(ext)

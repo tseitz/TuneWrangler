@@ -32,9 +32,10 @@ def test_extension_carries_credentials_escaped_and_private(tmp_path):
     assert stat.S_IMODE((ext / "background.js").stat().st_mode) == 0o600
 
 
-def test_a_rewrite_tightens_a_loose_credentials_file(tmp_path):
-    ext = proxy_auth.write_auth_extension(tmp_path, "u", "old")
-    (ext / "background.js").chmod(0o644)
-    proxy_auth.write_auth_extension(tmp_path, "u", "new")
-    assert stat.S_IMODE((ext / "background.js").stat().st_mode) == 0o600
-    assert stat.S_IMODE(ext.stat().st_mode) == 0o700
+def test_each_launch_gets_a_new_extension_folder_and_the_old_one_goes(tmp_path):
+    old = proxy_auth.write_auth_extension(tmp_path, "u", "old")
+    new = proxy_auth.write_auth_extension(tmp_path, "u", "new")
+    assert new != old
+    assert not old.exists()
+    assert list(tmp_path.glob(".tunewrangler-proxy-auth*")) == [new]
+    assert stat.S_IMODE(new.stat().st_mode) == 0o700
