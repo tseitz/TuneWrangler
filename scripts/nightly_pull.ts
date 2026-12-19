@@ -53,7 +53,9 @@ function isFacts(value: unknown): boolean {
   const url = (value as { url?: unknown }).url;
   if (typeof url !== "string") return false;
   try {
-    return new URL(url).hostname.endsWith("soundcloud.com");
+    const { protocol, hostname } = new URL(url);
+    const host = hostname.toLowerCase().replace(/\.$/, "");
+    return protocol === "https:" && (host === "soundcloud.com" || host.endsWith(".soundcloud.com"));
   } catch {
     return false;
   }

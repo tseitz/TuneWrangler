@@ -45,8 +45,9 @@ Deno.test("the droplet's track index adds only SoundCloud records for files here
     "not here": sc("https://soundcloud.com/a/c"),
     "here too": sc("https://evil.example/a"),
     third: "nope",
+    lookalike: sc("https://evilsoundcloud.com/a"),
   };
-  const merged = mergeTrackIndex({ old: 1 }, remote, new Set(["here", "here too", "third"]));
+  const merged = mergeTrackIndex({ old: 1 }, remote, new Set(["here", "here too", "third", "lookalike"]));
   assertEquals(merged, { old: 1, here: sc("https://soundcloud.com/a/b") });
   const kept = mergeTrackIndex({ here: sc("https://soundcloud.com/mine") }, remote, new Set(["here"]));
   assertEquals(kept, { here: sc("https://soundcloud.com/mine") });
