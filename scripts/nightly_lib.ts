@@ -4,6 +4,8 @@ export type StageName = typeof STAGES[number];
 export const MAX_ATTEMPTS = 3;
 /** 4 hours of polls. Tag has no cap: Rekordbox may be open all day, and the notice doesn't wait for it. */
 export const MAX_DEFERRALS: Record<StageName, number> = { download: 8, rename: 8, prune: 8, tag: Infinity };
+/** 12 hours of polls: the droplet gets 3 tries of up to 3 hours each before it publishes a run. */
+export const REMOTE_DOWNLOAD_DEFERRALS = 24;
 export const TRY_LATER = 75;
 
 export interface StageState {
@@ -50,7 +52,7 @@ export function freshState(date: string, previous?: NightlyState): NightlyState 
 }
 
 /** "retry" costs no attempt: the stage couldn't start (drive, lock, Rekordbox open). */
-export type Outcome = "done" | "retry" | "failed";
+export type Outcome = "done" | "retry" | "failed" | "gave_up";
 
 export function settle(
   stage: StageState,
@@ -60,6 +62,7 @@ export function settle(
   maxDeferrals = Infinity,
 ): StageState {
   if (outcome === "done") return { ...stage, status: "done", attempts: stage.attempts + 1, lastExit: exit, detail };
+  if (outcome === "gave_up") return { ...stage, status: "gave_up", attempts: stage.attempts + 1, lastExit: exit, detail };
   if (outcome === "retry") {
     const deferrals = stage.deferrals + 1;
     return { ...stage, status: deferrals >= maxDeferrals ? "gave_up" : "pending", deferrals, lastExit: exit, detail };
@@ -93,6 +96,12 @@ export function downloadOutcome(exit: number, lastRun: LastRun | null, startedAt
   if (exit !== 0 || !lastRun) return "failed";
   if (new Date(lastRun.run_started_at).getTime() < startedAt.getTime() - 1000) return "failed";
   return lastRun.finished && !lastRun.stopped_early && !lastRun.error ? "done" : "failed";
+}
+
+/** The droplet publishes its run record only once its day is settled, so an unclean one is final. */
+export function remoteDownloadOutcome(lastRun: LastRun | null, dayStart: Date): Outcome {
+  if (!lastRun || new Date(lastRun.run_started_at).getTime() < dayStart.getTime()) return "retry";
+  return lastRun.finished && !lastRun.stopped_early && !lastRun.error ? "done" : "gave_up";
 }
 
 export function settled(stage: StageState): boolean {

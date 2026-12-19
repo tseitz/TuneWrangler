@@ -221,7 +221,18 @@ polls, up to 3 attempts a day. Once download, rename and prune have settled, one
 goes out and `logs/nightly/<date>.md` gets the report; output from every stage is in
 `logs/nightly/<date>.log` (kept 30 days). Once a day the report also counts tracks whose file name
 and Rekordbox disagree (`rb sync-names`, read-only; never fails the night). Rekordbox import
-stays manual, so a download is tagged on the first run after it's imported. Under launchd the
+stays manual, so a download is tagged on the first run after it's imported.
+
+**Download on the droplet.** With `TUNEWRANGLER_SC_REMOTE` set (`gdrive:TuneWrangler`, an rclone
+remote), the download stage runs no Chrome: it `rclone move`s `<remote>/inbox` into
+`logs/nightly/inbox/`, moves the files into `<DOWNLOADED_PATH>soundcloud/` (never overwriting;
+a clash stays in the staging folder), and is done once `<remote>/state/last_run.json` is from
+today; an unclean one is final, and it waits up to 12 hours for one. It merges the droplet's
+`track_index.json` into the local one. The droplet (`scripts/droplet/setup.sh` provisions it)
+runs `scripts/droplet/nightly.sh` from cron every 30 minutes: up to 3 download attempts a day,
+files uploaded after each, the run record published only once the day settles. Laylo folders stay
+on the droplet and only new files go up. The bot's SoundCloud token refreshes wherever it is used,
+so only one machine should download. Unset the variable to download on the laptop again. Under launchd the
 real `deno` binary (in mise's install folder)
 needs Full Disk Access for the external drive; a deno upgrade changes that path.
 

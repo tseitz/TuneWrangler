@@ -10,6 +10,7 @@ import {
   notificationTitle,
   onBattery,
   parseDrift,
+  remoteDownloadOutcome,
   renameOutcome,
   reportLines,
   runnable,
@@ -152,4 +153,18 @@ Deno.test("the report adds a names line only when tracks drifted or the check fa
   assertEquals(names({ exit: 0, drift: 0, held: 0 }), []);
   assertEquals(names(), []);
   assertEquals(names({ exit: 1, drift: null, held: 0 }), ["names: drift check failed (exit 1)"]);
+});
+
+Deno.test("a droplet run waits until one from today is published; an unclean one is final", () => {
+  const dayStart = new Date("2026-10-09T00:00:00Z");
+  assertEquals(remoteDownloadOutcome(null, dayStart), "retry");
+  assertEquals(remoteDownloadOutcome(lastRun({ run_started_at: "2026-10-08T23:59:00Z" }), dayStart), "retry");
+  assertEquals(remoteDownloadOutcome(lastRun(), dayStart), "done");
+  assertEquals(remoteDownloadOutcome(lastRun({ stopped_early: true }), dayStart), "gave_up");
+  assertEquals(remoteDownloadOutcome(lastRun({ error: "boom" }), dayStart), "gave_up");
+});
+
+Deno.test("a gave_up outcome settles the stage at once", () => {
+  const stage = settle(freshState("d").stages.download, "gave_up", 0, "boom");
+  assertEquals([stage.status, stage.attempts], ["gave_up", 1]);
 });

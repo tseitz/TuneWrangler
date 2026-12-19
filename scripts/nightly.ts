@@ -1,6 +1,7 @@
 /**
  * Nightly job: download → rename → prune → auto-tag. launchd polls this every 30 minutes and
- * on every volume mount; the gate decides whether anything runs.
+ * on every volume mount; the gate decides whether anything runs. With TUNEWRANGLER_SC_REMOTE set,
+ * the download stage pulls what the droplet (scripts/droplet/nightly.sh) downloaded instead.
  *
  *   deno task nightly            one poll (what launchd runs)
  *   deno task nightly --force    run today's stages again, ignoring the power gate
@@ -21,6 +22,8 @@ import {
   lineWith,
   MAX_DEFERRALS,
   type NightlyState,
+  REMOTE_DOWNLOAD_DEFERRALS,
+  remoteDownloadOutcome,
   notificationTitle,
   type Outcome,
   onBattery,
@@ -33,12 +36,15 @@ import {
   STAGES,
   TRY_LATER,
 } from "./nightly_lib.ts";
+import { mergeTrackIndex, moveNew } from "./nightly_pull.ts";
 
 const REPO = new URL("..", import.meta.url).pathname;
 const LOG_DIR = join(REPO, "logs/nightly");
 const STATE_FILE = join(LOG_DIR, "state.json");
 const SC_LOGS = join(REPO, "logs/soundcloud_dl");
 const KEEP_LOG_DAYS = 30;
+
+const REMOTE = Deno.env.get("TUNEWRANGLER_SC_REMOTE")?.trim() || null;
 
 const force = Deno.args.includes("--force");
 const today = localDate(new Date());
@@ -116,12 +122,23 @@ interface RunResult {
 
 const HOUR = 3_600_000;
 
+function task(log: Deno.FsFile, args: string[], timeoutMs: number, env?: Record<string, string>): Promise<RunResult> {
+  return run(log, Deno.execPath(), ["task", ...args], timeoutMs, env);
+}
+
 /** A wedged child would hold the run lock, and every later poll would skip, forever. */
-async function task(log: Deno.FsFile, args: string[], timeoutMs: number, env?: Record<string, string>): Promise<RunResult> {
+async function run(
+  log: Deno.FsFile,
+  cmd: string,
+  args: string[],
+  timeoutMs: number,
+  env?: Record<string, string>,
+): Promise<RunResult> {
   const enc = new TextEncoder();
-  await log.write(enc.encode(`\n$ deno task ${args.join(" ")}   (${new Date().toISOString()})\n`));
-  const child = new Deno.Command(Deno.execPath(), {
-    args: ["task", ...args],
+  const shown = cmd === Deno.execPath() ? "deno" : cmd;
+  await log.write(enc.encode(`\n$ ${shown} ${args.join(" ")}   (${new Date().toISOString()})\n`));
+  const child = new Deno.Command(cmd, {
+    args,
     cwd: REPO,
     env,
     stdin: "null",
@@ -157,6 +174,37 @@ async function download(log: Deno.FsFile): Promise<StageResult> {
   const { code } = await task(log, ["py", "--sc-actions"], 3 * HOUR, { TUNEWRANGLER_SC_PLAYLIST_CACHE: "0" });
   const lastRun = await readJson<LastRun>(join(SC_LOGS, "last_run.json"));
   return [downloadOutcome(code, lastRun, startedAt), code, lastRun?.error ?? null];
+}
+
+/**
+ * Files first, then the run record: the droplet uploads its files before it publishes the record,
+ * so a record from today means every file it downloaded is already on Drive.
+ */
+async function pull(log: Deno.FsFile, remote: string, downloaded: string): Promise<StageResult> {
+  const staging = join(LOG_DIR, "inbox");
+  const rclone = Deno.env.get("TUNEWRANGLER_RCLONE_BIN") ?? "rclone";
+  const fetched = await run(log, rclone, ["move", `${remote}/inbox`, staging, "--delete-empty-src-dirs"], HOUR);
+  if (fetched.code !== 0) return ["failed", fetched.code, "rclone could not fetch the droplet's downloads"];
+  const { moved, kept } = await moveNew(join(staging, "soundcloud"), join(downloaded, "soundcloud"));
+  const enc = new TextEncoder();
+  await log.write(enc.encode(`pulled ${moved.length} file(s)${kept.length ? `; ${kept.length} already there, left in ${staging}` : ""}\n`));
+
+  const record = await run(log, rclone, ["copy", `${remote}/state`, join(staging, "state")], HOUR / 12);
+  if (record.code !== 0) return ["retry", record.code, "could not read the droplet's run record"];
+  const lastRun = await readJson<LastRun>(join(staging, "state", "last_run.json"));
+  const outcome = remoteDownloadOutcome(lastRun, new Date(`${today}T00:00:00`));
+  if (outcome === "retry") return ["retry", null, "no finished droplet run yet today"];
+
+  const remoteIndex = await readJson<Record<string, unknown>>(join(staging, "state", "track_index.json"));
+  if (remoteIndex) {
+    const path = join(SC_LOGS, "track_index.json");
+    const merged = mergeTrackIndex((await readJson<Record<string, unknown>>(path)) ?? {}, remoteIndex);
+    await Deno.writeTextFile(`${path}.tmp`, JSON.stringify(merged, null, 2));
+    await Deno.rename(`${path}.tmp`, path);
+  }
+  // The report reads the local record.
+  await Deno.copyFile(join(staging, "state", "last_run.json"), join(SC_LOGS, "last_run.json"));
+  return [outcome, 0, lastRun?.error ?? null];
 }
 
 async function rename(log: Deno.FsFile, state: NightlyState): Promise<StageResult> {
@@ -296,7 +344,7 @@ async function main(): Promise<void> {
   const log = await Deno.open(join(LOG_DIR, `${today}.log`), { create: true, append: true });
   try {
     const stages: Record<StageName, () => Promise<StageResult>> = {
-      download: () => download(log),
+      download: () => (REMOTE ? pull(log, REMOTE, downloaded) : download(log)),
       rename: () => rename(log, state),
       prune: () => prune(log),
       tag: () => tag(log, state),
@@ -309,7 +357,8 @@ async function main(): Promise<void> {
       } catch (e) {
         result = ["failed", null, e instanceof Error ? e.message : String(e)];
       }
-      state.stages[name] = settle(state.stages[name], ...result, MAX_DEFERRALS[name]);
+      const maxDeferrals = name === "download" && REMOTE ? REMOTE_DOWNLOAD_DEFERRALS : MAX_DEFERRALS[name];
+      state.stages[name] = settle(state.stages[name], ...result, maxDeferrals);
       await saveState(state);
     }
 
