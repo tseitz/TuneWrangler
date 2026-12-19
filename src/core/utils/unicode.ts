@@ -440,8 +440,9 @@ const UNICODE_MAP: Record<string, string> = {
 export function normalizeUnicode(text: string): string {
   if (!text) return text;
 
-  // First, try to normalize using the comprehensive character map
-  let result = text;
+  // Uploaders style names in mathematical bold/italic; outside the BMP, so the per-char
+  // fallback below would turn each into two junk halves.
+  let result = text.replace(/[\u{1D400}-\u{1D7FF}]/gu, (char) => char.normalize("NFKC"));
 
   // Replace characters using our comprehensive map
   for (const [unicode, ascii] of Object.entries(UNICODE_MAP)) {

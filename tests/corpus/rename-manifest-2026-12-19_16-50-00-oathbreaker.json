@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "generated_at": "2026-12-19T14:16:15.173Z",
+  "source_dir": "/Volumes/gdrive-ssd/My Drive/TransferMusic/Downloaded/",
+  "source_dirs": {
+    "downloaded": "/Volumes/gdrive-ssd/My Drive/TransferMusic/Downloaded/",
+    "soundcloud": "/Volumes/gdrive-ssd/My Drive/TransferMusic/Downloaded/soundcloud/",
+    "bandcamp": "/Volumes/gdrive-ssd/My Drive/TransferMusic/Downloaded/bandcamp/",
+    "beatport": "/Volumes/gdrive-ssd/My Drive/TransferMusic/Downloaded/beatport/",
+    "itunes": "/Users/tseitz/Music/Music/Media.localized/Music/"
+  },
+  "move_dir": "/Volumes/gdrive-ssd/My Drive/DJ/Dane Dubz DJ Music/Collection/",
+  "cache_dir": "/Volumes/gdrive-ssd/My Drive/DJ/Dane Dubz DJ Music/Collection/",
+  "entries": [
+    {
+      "src": "𝐑𝐮𝐦𝐭𝐡𝐞𝐕𝐨𝐲𝐚𝐠𝐞𝐫 - Oathbreaker.aiff",
+      "proposed": "RumtheVoyager - Oathbreaker.aiff",
+      "parser_output": "RumtheVoyager - Oathbreaker.aiff",
+      "confidence": "low",
+      "reasons": [
+        "artist field is empty after parsing",
+        "claude: unsure, suggested \"RumtheVoyager - Oathbreaker\" — kept the parser's name",
+        "user: take the claude suggestion"
+      ],
+      "decision": "apply",
+      "suggestion": {
+        "confident": true,
+        "why": "Converted math bold letters to plain ASCII.",
+        "outcome": "unsure",
+        "parser_name": " - - Oathbreaker.aiff",
+        "model": "sonnet",
+        "name": "RumtheVoyager - Oathbreaker.aiff"
+      }
+    }
+  ]
+}
