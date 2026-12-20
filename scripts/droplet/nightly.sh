@@ -66,6 +66,8 @@ TUNEWRANGLER_SC_PLAYLIST_CACHE=0 timeout 3h deno task py --sc-actions >>"$log" 2
 code=$?
 set -e
 echo "[exit $code]" >>"$log"
+# A Chrome left open (a reused one, a hand login) renders its page in software forever.
+deno task py --stop-chrome >>"$log" 2>&1 || echo "stopping Chrome failed" >>"$log"
 upload
 
 # The downloader exits 0 even when it stopped early, so its run record decides.

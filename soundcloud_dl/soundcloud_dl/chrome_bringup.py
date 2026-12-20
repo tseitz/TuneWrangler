@@ -126,7 +126,7 @@ def shutdown_chrome_on_port(profile_dir: Path, port: int, *, wait_seconds: float
 
     if _wait_for_port_to_free(port, wait_seconds):
         _clear_marker(profile_dir)
-        logger.info("Shut down the Chrome this run launched (port %d).", port)
+        logger.info("Shut down the bot Chrome (port %d).", port)
         return
 
     # Only the processes actually asked to stop, and only those still holding the port.
@@ -149,6 +149,15 @@ def shutdown_chrome_on_port(profile_dir: Path, port: int, *, wait_seconds: float
         "does not adopt whatever owns it.",
         port,
     )
+
+
+def stop_bot_chrome(profile_dir: Path, port: int) -> bool:
+    """Shut down the bot Chrome if one is up, whoever started it. False when there was none."""
+    if _running_mode(profile_dir, port) is None:
+        logger.info("No bot Chrome on port %d.", port)
+        return False
+    shutdown_chrome_on_port(profile_dir, port)
+    return True
 
 
 def _wait_for_port_to_free(port: int, wait_seconds: float) -> bool:

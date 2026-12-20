@@ -232,6 +232,11 @@ def _parse_args() -> argparse.Namespace:
         ),
     )
     p.add_argument(
+        "--stop-chrome",
+        action="store_true",
+        help="Shut down the bot Chrome, even one an earlier run or a hand login left open.",
+    )
+    p.add_argument(
         "--login",
         action="store_true",
         help=(
@@ -349,6 +354,7 @@ _ONE_SHOT_FLAGS = (
     "--sc-probe",
     "--dedupe-comments",
     "--jev",
+    "--stop-chrome",
     "--login",
 )
 
@@ -1093,6 +1099,11 @@ def _run_one_shot(args: argparse.Namespace) -> bool:  # noqa: C901, PLR0912
                 args.jev, track_url=args.track, pause=args.pause, sc_actions=args.sc_actions
             )
         )
+    elif args.stop_chrome:
+        from soundcloud_dl.chrome_bringup import stop_bot_chrome  # noqa: PLC0415
+        from soundcloud_dl.config import CHROME_DEBUG_PORT  # noqa: PLC0415
+
+        stop_bot_chrome(CHROME_PROFILE_DIR, CHROME_DEBUG_PORT)
     elif args.login:
         asyncio.run(_run_login_bootstrap())
     else:

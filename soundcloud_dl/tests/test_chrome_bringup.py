@@ -439,6 +439,26 @@ def test_no_proxy_means_no_proxy_flag(tmp_path):
     assert not any(a.startswith(("--proxy-server", "--proxy-bypass-list")) for a in args)
 
 
+def test_stop_bot_chrome_shuts_down_one_it_did_not_start(tmp_path):
+    (tmp_path / chrome_bringup._MODE_MARKER).write_text("headed+proxy-abc:4242")
+    with (
+        patch.object(chrome_bringup, "pids_on_port", return_value=[4242]),
+        patch.object(chrome_bringup, "shutdown_chrome_on_port") as mock_shutdown,
+    ):
+        assert chrome_bringup.stop_bot_chrome(tmp_path, 9222) is True
+    mock_shutdown.assert_called_once_with(tmp_path, 9222)
+
+
+def test_stop_bot_chrome_leaves_a_browser_it_cannot_vouch_for(tmp_path):
+    # No marker tying the port's owner to the bot profile: could be someone's own browser.
+    with (
+        patch.object(chrome_bringup, "pids_on_port", return_value=[4242]),
+        patch.object(chrome_bringup, "shutdown_chrome_on_port") as mock_shutdown,
+    ):
+        assert chrome_bringup.stop_bot_chrome(tmp_path, 9222) is False
+    mock_shutdown.assert_not_called()
+
+
 def test_media_hosts_skip_the_proxy(tmp_path):
     args = _launch_args(tmp_path, proxy="http://p.example:80")
     (bypass,) = [a for a in args if a.startswith("--proxy-bypass-list=")]
