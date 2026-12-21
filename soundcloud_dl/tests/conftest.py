@@ -95,6 +95,15 @@ def _isolate_laylo_state(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _isolate_evidence(tmp_path_factory, monkeypatch):
+    """Keep test failures out of the folder the nightly diagnosis reads."""
+    from soundcloud_dl import evidence
+
+    folder = tmp_path_factory.mktemp("evidence")
+    monkeypatch.setattr(evidence, "get_evidence_dir", lambda: folder)
+
+
+@pytest.fixture(autouse=True)
 def _isolate_last_run(tmp_path, monkeypatch):
     """Keep test runs from overwriting the record the nightly report reads."""
     from soundcloud_dl import run_record

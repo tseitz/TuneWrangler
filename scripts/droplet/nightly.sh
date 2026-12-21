@@ -44,6 +44,21 @@ publish() {
   rclone copyto "$SC_LOGS/last_run.json" "$REMOTE/state/last_run.json" >>"$log" 2>&1
 }
 
+# Before the run record: the laptop looks for it once it sees one from today. Losing it only
+# costs a diagnosis, so it must not hold back the night's downloads.
+upload_evidence() {
+  local dir
+  for dir in "$SC_LOGS"/evidence/*/; do
+    [ -d "$dir" ] || continue
+    # sync, not move: files left from this track's earlier failure would mislead the diagnosis.
+    if rclone sync "$dir" "$REMOTE/evidence/$(basename "$dir")" >>"$log" 2>&1; then
+      rm -rf "$dir"
+    else
+      echo "uploading $dir failed" >>"$log"
+    fi
+  done
+}
+
 status=$(cat "$day" 2>/dev/null || echo 0)
 [[ $status =~ ^([0-9]+|done|gave_up)$ ]] || status=0
 case "$status" in
@@ -81,4 +96,5 @@ elif [ "$attempts" -ge "$MAX_ATTEMPTS" ]; then
 else
   exit 0
 fi
+upload_evidence
 publish

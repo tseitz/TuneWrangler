@@ -201,6 +201,13 @@ def get_runs_dir() -> Path:
     return runs_dir
 
 
+def get_evidence_dir() -> Path:
+    """Return the directory of what failed tracks left behind (created if needed)."""
+    evidence_dir = get_log_dir() / "evidence"
+    evidence_dir.mkdir(parents=True, exist_ok=True)
+    return evidence_dir
+
+
 def get_processed_file() -> Path:
     """Path to JSON file storing processed track URLs per playlist (for resume)."""
     return get_log_dir() / "processed.json"

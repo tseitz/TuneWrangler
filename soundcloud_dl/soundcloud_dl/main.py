@@ -16,7 +16,7 @@ if TYPE_CHECKING:
 
 from playwright.async_api import Error as PlaywrightError
 
-from soundcloud_dl import pending_follows, run_record
+from soundcloud_dl import evidence, pending_follows, run_record
 from soundcloud_dl.comment_guard import keep_one_comment
 from soundcloud_dl.config import (
     ACTION_DELAY_MAX_MS,
@@ -833,36 +833,37 @@ async def _run_phase2(
         timed_out_in_a_row = 0
         for idx, track in enumerate(to_process, 1):
             logger.info("Phase 2 track %d/%d: %s", idx, len(to_process), track.url)
-            try:
-                outcome = await asyncio.wait_for(
-                    _process_track(context, track, pause=pause, sc_actions=sc_actions),
-                    timeout=TRACK_TIMEOUT_SECONDS,
-                )
-            except TimeoutError:
-                # Playwright's TimeoutError subclasses its own Error, not this one, so a
-                # bounded step timing out inside the track still lands on its own handler.
-                timed_out_in_a_row += 1
-                logger.warning(
-                    "Gave up on %s after %ds — it stopped making progress.",
-                    track.title or track.url,
-                    TRACK_TIMEOUT_SECONDS,
-                )
-                outcome = TrackOutcome(
-                    "manual_review", f"hung; no progress for {TRACK_TIMEOUT_SECONDS}s"
-                )
-            except BrowserGoneError:
-                # Deliberately no record_state: this track and the ones after it were never
-                # tried, and writing "failed" would spend their retry budget on a browser
-                # crash rather than on anything the gates did.
-                logger.exception(
-                    "Stopping: the browser went away with %d of %d tracks left. "
-                    "They keep their current state and will be picked up next run.",
-                    len(to_process) - idx + 1,
-                    len(to_process),
-                )
-                break
-            else:
-                timed_out_in_a_row = 0
+            with evidence.capture() as track_log:
+                try:
+                    outcome = await asyncio.wait_for(
+                        _process_track(context, track, pause=pause, sc_actions=sc_actions),
+                        timeout=TRACK_TIMEOUT_SECONDS,
+                    )
+                except TimeoutError:
+                    # Playwright's TimeoutError subclasses its own Error, not this one, so a
+                    # bounded step timing out inside the track still lands on its own handler.
+                    timed_out_in_a_row += 1
+                    logger.warning(
+                        "Gave up on %s after %ds — it stopped making progress.",
+                        track.title or track.url,
+                        TRACK_TIMEOUT_SECONDS,
+                    )
+                    outcome = TrackOutcome(
+                        "manual_review", f"hung; no progress for {TRACK_TIMEOUT_SECONDS}s"
+                    )
+                except BrowserGoneError:
+                    # Deliberately no record_state: this track and the ones after it were never
+                    # tried, and writing "failed" would spend their retry budget on a browser
+                    # crash rather than on anything the gates did.
+                    logger.exception(
+                        "Stopping: the browser went away with %d of %d tracks left. "
+                        "They keep their current state and will be picked up next run.",
+                        len(to_process) - idx + 1,
+                        len(to_process),
+                    )
+                    break
+                else:
+                    timed_out_in_a_row = 0
             _tally(rec, track, outcome, remaining=len(to_process) - idx)
             if outcome.state != "done":
                 needs_attention.append((track, outcome))
@@ -874,6 +875,7 @@ async def _run_phase2(
                     reason=outcome.reason,
                     link=_download_link(track),
                 )
+            _keep_evidence(playlist_url, track, outcome, track_log)
             if timed_out_in_a_row >= _MAX_CONSECUTIVE_TIMEOUTS:
                 # One hang is a bad gate; several running together is the browser itself,
                 # and every track after it would burn the full timeout to reach the same
@@ -906,6 +908,20 @@ def _tally(
     rec.untried = remaining
     if outcome.state in _ATTENTION_STATES:
         rec.needs_attention.append(_item(track, outcome.state, outcome.reason))
+
+
+def _keep_evidence(
+    playlist_url: str, track: TrackItem, outcome: TrackOutcome, log: evidence.TrackLog
+) -> None:
+    if outcome.state in _ATTENTION_STATES:
+        evidence.collect(
+            track,
+            outcome.state,
+            outcome.reason,
+            link=_download_link(track),
+            attempts=load_attempts(playlist_url).get(track.url, 0),
+            log=log,
+        )
 
 
 def _gave_up_on(tracks: list[TrackItem], playlist_url: str) -> list[run_record.Item]:

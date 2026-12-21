@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from typing import Literal, cast
 
 from soundcloud_dl.config import get_processed_file
+from soundcloud_dl.evidence import code_version
 
 logger = logging.getLogger("soundcloud_dl.resume")
 
@@ -21,8 +23,13 @@ _SKIP_STATES: frozenset[str] = frozenset({"done", "unsupported"})
 #: States worth another go, but not forever. A gate that stopped for a transient reason —
 #: a slow page, a slide that did not render that time — succeeds on a later run. One that
 #: wants a person cannot, and retrying it costs a minute of every batch from then on.
-_BUDGETED_STATES: frozenset[str] = frozenset({"manual_review"})
-_MAX_ATTEMPTS = 3
+#: captcha_pending and login_required stay out: a person clears those by hand, and nothing
+#: here would notice that they had.
+_BUDGETED_STATES: frozenset[str] = frozenset({"manual_review", "failed"})
+#: Our own connection being down. It says nothing about the gate, so it costs no try.
+_OFFLINE_RE = re.compile(r"ERR_(?:PROXY|TUNNEL|INTERNET_DISCONNECTED|NETWORK_CHANGED|SOCKS)")
+#: The first try, plus one in case it was a blip. After that the nightly diagnosis has it.
+_MAX_ATTEMPTS = 2
 
 
 def _entry_state(value: object) -> str | None:
@@ -61,6 +68,15 @@ def _entry_link(value: object) -> str | None:
         link = cast("dict[str, object]", value).get("link")
         if isinstance(link, str):
             return link
+    return None
+
+
+def _entry_code(value: object) -> str | None:
+    """The downloader version that last tried it. None on entries from before it was kept."""
+    if isinstance(value, dict):
+        code = cast("dict[str, object]", value).get("code")
+        if isinstance(code, str):
+            return code
     return None
 
 
@@ -114,7 +130,16 @@ def _coerce_to_link_map(entry: object) -> dict[str, str]:
     return {k: v for k, v in links if v is not None}
 
 
-def _entry(state: str, attempts: int, reason: str, link: str | None) -> dict[str, object]:
+def _coerce_to_code_map(entry: object) -> dict[str, str]:
+    if not isinstance(entry, dict):
+        return {}
+    codes = ((k, _entry_code(v)) for k, v in entry.items() if isinstance(k, str))
+    return {k: v for k, v in codes if v is not None}
+
+
+def _entry(
+    state: str, attempts: int, reason: str, link: str | None, code: str | None
+) -> dict[str, object]:
     """One stored track record. The reason is omitted when there is nothing to say, so a
     file of successful tracks stays as readable as it was before reasons existed."""
     record: dict[str, object] = {"state": state, "attempts": attempts}
@@ -122,6 +147,8 @@ def _entry(state: str, attempts: int, reason: str, link: str | None) -> dict[str
         record["reason"] = reason
     if link is not None:
         record["link"] = link
+    if code is not None:
+        record["code"] = code
     return record
 
 
@@ -141,13 +168,17 @@ def load_attempts(playlist_url: str, links: dict[str, str] | None = None) -> dic
     """How many times each track has landed in a state that is retried on a budget.
 
     `links` is each track's download link now. One that differs from the link its attempts were
-    spent on starts again from zero: the artist has moved the download somewhere else.
+    spent on starts again from zero: the artist has moved the download somewhere else. So does
+    a track last tried by different downloader code, which may be the fix it was waiting for.
     """
     entry = _read_raw().get(_normalize_playlist_url(playlist_url))
     attempts = _coerce_to_attempt_map(entry)
     tried = _coerce_to_link_map(entry)
     moved = {u for u, link in (links or {}).items() if u in tried and tried[u] != link}
-    return {u: 0 if u in moved else n for u, n in attempts.items()}
+    current = code_version()
+    codes = _coerce_to_code_map(entry)
+    outdated = {u for u in attempts if codes.get(u) != current}
+    return {u: 0 if u in moved | outdated else n for u, n in attempts.items()}
 
 
 def all_track_urls() -> list[str]:
@@ -210,15 +241,25 @@ def record_state(
         attempts = _coerce_to_attempt_map(entry)
         reasons = _coerce_to_reason_map(entry)
         links = _coerce_to_link_map(entry)
+        codes = _coerce_to_code_map(entry)
+        current = code_version()
+        if codes.get(track_url) != current:
+            attempts[track_url] = 0
+        codes[track_url] = current
         if link is not None:
             if links.get(track_url, link) != link:
                 attempts[track_url] = 0
             links[track_url] = link
         states[track_url] = state
-        attempts[track_url] = attempts.get(track_url, 0) + 1 if state in _BUDGETED_STATES else 0
+        if state not in _BUDGETED_STATES:
+            attempts[track_url] = 0
+        elif not _OFFLINE_RE.search(reason):
+            attempts[track_url] = attempts.get(track_url, 0) + 1
         reasons[track_url] = reason
         data[key] = {
-            url: _entry(s, attempts.get(url, 0), reasons.get(url, ""), links.get(url))
+            url: _entry(
+                s, attempts.get(url, 0), reasons.get(url, ""), links.get(url), codes.get(url)
+            )
             for url, s in states.items()
         }
         path.parent.mkdir(parents=True, exist_ok=True)

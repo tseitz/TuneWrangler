@@ -26,6 +26,8 @@ def setup_logging(
     if not root.handlers:
         console = logging.StreamHandler(sys.stdout)
         console.setFormatter(formatter)
+        # On the handler too: evidence.capture() lowers the package logger to DEBUG.
+        console.setLevel(level)
         root.addHandler(console)
         file_handler = RotatingFileHandler(
             log_path,
@@ -34,6 +36,7 @@ def setup_logging(
             encoding="utf-8",
         )
         file_handler.setFormatter(formatter)
+        file_handler.setLevel(level)
         root.addHandler(file_handler)
 
     logging.getLogger("soundcloud_dl").setLevel(level)

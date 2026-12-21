@@ -74,7 +74,7 @@ def test_a_gate_that_stays_stuck_is_eventually_left_alone(tmp_processed_file: Pa
     playlist = "https://soundcloud.com/u/sets/p"
     url = "https://soundcloud.com/u/stuck"
 
-    for _ in range(3):
+    for _ in range(2):
         resume.record_state(playlist, url, "manual_review")
 
     states, attempts = resume.load_states(playlist), resume.load_attempts(playlist)
@@ -86,8 +86,7 @@ def test_a_gate_is_retried_while_it_still_has_budget(tmp_processed_file: Path) -
     playlist = "https://soundcloud.com/u/sets/p"
     url = "https://soundcloud.com/u/stuck"
 
-    for _ in range(2):
-        resume.record_state(playlist, url, "manual_review")
+    resume.record_state(playlist, url, "manual_review")
 
     states, attempts = resume.load_states(playlist), resume.load_attempts(playlist)
     assert resume.should_skip(url, states, attempts) is False
@@ -99,8 +98,7 @@ def test_getting_somewhere_new_gives_a_track_its_budget_back(tmp_processed_file:
     url = "https://soundcloud.com/u/flaky"
 
     resume.record_state(playlist, url, "manual_review")
-    resume.record_state(playlist, url, "manual_review")
-    resume.record_state(playlist, url, "failed")
+    resume.record_state(playlist, url, "captcha_pending")
     resume.record_state(playlist, url, "manual_review")
 
     assert resume.load_attempts(playlist)[url] == 1
@@ -128,7 +126,7 @@ def test_the_run_actually_drops_a_track_it_has_given_up_on(tmp_processed_file: P
     playlist = "https://soundcloud.com/u/sets/p"
     stuck = TrackItem(url="https://soundcloud.com/u/stuck")
     fresh = TrackItem(url="https://soundcloud.com/u/fresh")
-    for _ in range(3):
+    for _ in range(2):
         resume.record_state(playlist, stuck.url, "manual_review")
 
     assert _get_tracks_to_process([stuck, fresh], playlist) == [fresh]
@@ -151,19 +149,61 @@ def test_a_given_up_track_is_tried_again_once_its_link_changes(
 
     playlist = "https://soundcloud.com/u/sets/p"
     track = TrackItem(url="https://soundcloud.com/u/stuck", purchase_url=now)
-    for _ in range(3):
+    for _ in range(2):
         resume.record_state(playlist, track.url, "manual_review", link=tried)
 
     assert _get_tracks_to_process([track], playlist) == ([track] if queued else [])
     assert bool(_gave_up_on([track], playlist)) is not queued
 
 
-def test_a_new_link_gets_its_own_three_tries(tmp_processed_file: Path) -> None:
+def test_a_new_link_gets_its_own_tries(tmp_processed_file: Path) -> None:
     playlist, url = "https://soundcloud.com/u/sets/p", "https://soundcloud.com/u/stuck"
-    for _ in range(3):
+    for _ in range(2):
         resume.record_state(playlist, url, "manual_review", link="https://toneden.io/a")
     resume.record_state(playlist, url, "manual_review", link="https://droploud.com/track/a")
 
+    assert resume.load_attempts(playlist)[url] == 1
+
+
+@pytest.mark.parametrize("state", ["manual_review", "failed"])
+def test_a_given_up_track_is_tried_again_once_the_downloader_changes(
+    tmp_processed_file: Path, monkeypatch: pytest.MonkeyPatch, state: resume.TrackState
+) -> None:
+    from soundcloud_dl.main import _get_tracks_to_process
+    from soundcloud_dl.playlist import TrackItem
+
+    playlist = "https://soundcloud.com/u/sets/p"
+    track = TrackItem(url="https://soundcloud.com/u/stuck")
+    monkeypatch.setattr(resume, "code_version", lambda: "before")
+    for _ in range(2):
+        resume.record_state(playlist, track.url, state)
+    assert _get_tracks_to_process([track], playlist) == []
+
+    monkeypatch.setattr(resume, "code_version", lambda: "after the fix")
+    assert _get_tracks_to_process([track], playlist) == [track]
+    resume.record_state(playlist, track.url, state)
+    assert resume.load_attempts(playlist)[track.url] == 1
+
+
+def test_a_track_given_up_on_before_code_was_kept_is_tried_again(tmp_processed_file: Path) -> None:
+    from soundcloud_dl.main import _get_tracks_to_process
+    from soundcloud_dl.playlist import TrackItem
+
+    playlist = "https://soundcloud.com/u/sets/p"
+    track = TrackItem(url="https://soundcloud.com/u/stuck")
+    old = {"state": "manual_review", "attempts": 3}
+    tmp_processed_file.write_text(json.dumps({playlist: {track.url: old}}))
+
+    assert _get_tracks_to_process([track], playlist) == [track]
+    resume.record_state(playlist, track.url, "manual_review")
+    assert resume.load_attempts(playlist)[track.url] == 1
+
+
+def test_our_own_connection_being_down_costs_no_try(tmp_processed_file: Path) -> None:
+    playlist, url = "https://soundcloud.com/u/sets/p", "https://soundcloud.com/u/song"
+    resume.record_state(playlist, url, "failed", reason="TimeoutError: slow")
+    for _ in range(3):
+        resume.record_state(playlist, url, "failed", reason="Error: net::ERR_PROXY_CONNECTION_FAILED")
     assert resume.load_attempts(playlist)[url] == 1
 
 
