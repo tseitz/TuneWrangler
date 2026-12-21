@@ -23,7 +23,7 @@ def _harness(monkeypatch, fake_process, *, timeout: float = 0.05):
     monkeypatch.setattr(
         main,
         "record_state",
-        lambda _p, u, s, reason="": recorded.append((u, s, reason)),
+        lambda _p, u, s, reason="", **_: recorded.append((u, s, reason)),
     )
     monkeypatch.setattr(main, "validate_phase2_config", lambda: None)
     monkeypatch.setattr(main, "_ensure_logged_in", AsyncMock())

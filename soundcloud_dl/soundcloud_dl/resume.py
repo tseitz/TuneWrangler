@@ -55,6 +55,15 @@ def _entry_reason(value: object) -> str:
     return ""
 
 
+def _entry_link(value: object) -> str | None:
+    """The download link the track had when recorded. None on entries from before it was kept."""
+    if isinstance(value, dict):
+        link = cast("dict[str, object]", value).get("link")
+        if isinstance(link, str):
+            return link
+    return None
+
+
 def load_reasons(playlist_url: str) -> dict[str, str]:
     """Why each track ended where it did, for the ones that said."""
     return _coerce_to_reason_map(_read_raw().get(_normalize_playlist_url(playlist_url)))
@@ -98,12 +107,21 @@ def _coerce_to_reason_map(entry: object) -> dict[str, str]:
     return {k: _entry_reason(v) for k, v in entry.items() if isinstance(k, str)}
 
 
-def _entry(state: str, attempts: int, reason: str) -> dict[str, object]:
+def _coerce_to_link_map(entry: object) -> dict[str, str]:
+    if not isinstance(entry, dict):
+        return {}
+    links = ((k, _entry_link(v)) for k, v in entry.items() if isinstance(k, str))
+    return {k: v for k, v in links if v is not None}
+
+
+def _entry(state: str, attempts: int, reason: str, link: str | None) -> dict[str, object]:
     """One stored track record. The reason is omitted when there is nothing to say, so a
     file of successful tracks stays as readable as it was before reasons existed."""
     record: dict[str, object] = {"state": state, "attempts": attempts}
     if reason:
         record["reason"] = reason
+    if link is not None:
+        record["link"] = link
     return record
 
 
@@ -119,9 +137,17 @@ def load_states(playlist_url: str) -> dict[str, str]:
     return _coerce_to_state_map(data.get(key))
 
 
-def load_attempts(playlist_url: str) -> dict[str, int]:
-    """How many times each track has landed in a state that is retried on a budget."""
-    return _coerce_to_attempt_map(_read_raw().get(_normalize_playlist_url(playlist_url)))
+def load_attempts(playlist_url: str, links: dict[str, str] | None = None) -> dict[str, int]:
+    """How many times each track has landed in a state that is retried on a budget.
+
+    `links` is each track's download link now. One that differs from the link its attempts were
+    spent on starts again from zero: the artist has moved the download somewhere else.
+    """
+    entry = _read_raw().get(_normalize_playlist_url(playlist_url))
+    attempts = _coerce_to_attempt_map(entry)
+    tried = _coerce_to_link_map(entry)
+    moved = {u for u, link in (links or {}).items() if u in tried and tried[u] != link}
+    return {u: 0 if u in moved else n for u, n in attempts.items()}
 
 
 def all_track_urls() -> list[str]:
@@ -160,7 +186,13 @@ def load_settled() -> dict[str, str]:
     return settled
 
 
-def record_state(playlist_url: str, track_url: str, state: TrackState, reason: str = "") -> None:
+def record_state(
+    playlist_url: str,
+    track_url: str,
+    state: TrackState,
+    reason: str = "",
+    link: str | None = None,
+) -> None:
     """Set the state for one track in this playlist; overwrites prior state.
 
     A budgeted state also bumps that track's attempt count, and any other state clears it:
@@ -177,11 +209,17 @@ def record_state(playlist_url: str, track_url: str, state: TrackState, reason: s
         states = _coerce_to_state_map(entry)
         attempts = _coerce_to_attempt_map(entry)
         reasons = _coerce_to_reason_map(entry)
+        links = _coerce_to_link_map(entry)
+        if link is not None:
+            if links.get(track_url, link) != link:
+                attempts[track_url] = 0
+            links[track_url] = link
         states[track_url] = state
         attempts[track_url] = attempts.get(track_url, 0) + 1 if state in _BUDGETED_STATES else 0
         reasons[track_url] = reason
         data[key] = {
-            url: _entry(s, attempts.get(url, 0), reasons.get(url, "")) for url, s in states.items()
+            url: _entry(s, attempts.get(url, 0), reasons.get(url, ""), links.get(url))
+            for url, s in states.items()
         }
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(data, indent=2), encoding="utf-8")

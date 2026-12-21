@@ -384,6 +384,15 @@ def _log_track_list(playlist_url: str, tracks: list[TrackItem]) -> None:
             logger.info("  %d. %s", i, t.url)
 
 
+def _download_link(track: TrackItem) -> str:
+    """Where the track's download is, as far as the API says; "" when it names nowhere."""
+    return track.purchase_url or next(iter(gates_in_description(track.description)), "")
+
+
+def _links(tracks: list[TrackItem]) -> dict[str, str]:
+    return {t.url: _download_link(t) for t in tracks}
+
+
 def _get_tracks_to_process(
     tracks: list[TrackItem], playlist_url: str, *, retry_unsupported: bool = False
 ) -> list[TrackItem]:
@@ -391,7 +400,7 @@ def _get_tracks_to_process(
     if not RESUME_ENABLED:
         return tracks
     states = load_states(playlist_url)
-    attempts = load_attempts(playlist_url)
+    attempts = load_attempts(playlist_url, _links(tracks))
     settled = load_settled()
 
     def elsewhere(t: TrackItem) -> bool:
@@ -858,7 +867,13 @@ async def _run_phase2(
             if outcome.state != "done":
                 needs_attention.append((track, outcome))
             if RESUME_ENABLED:
-                record_state(playlist_url, track.url, outcome.state, reason=outcome.reason)
+                record_state(
+                    playlist_url,
+                    track.url,
+                    outcome.state,
+                    reason=outcome.reason,
+                    link=_download_link(track),
+                )
             if timed_out_in_a_row >= _MAX_CONSECUTIVE_TIMEOUTS:
                 # One hang is a bad gate; several running together is the browser itself,
                 # and every track after it would burn the full timeout to reach the same
@@ -895,7 +910,7 @@ def _tally(
 
 def _gave_up_on(tracks: list[TrackItem], playlist_url: str) -> list[run_record.Item]:
     states = load_states(playlist_url)
-    attempts = load_attempts(playlist_url)
+    attempts = load_attempts(playlist_url, _links(tracks))
     reasons = load_reasons(playlist_url)
     return [
         _item(t, states[t.url], reasons.get(t.url, ""))

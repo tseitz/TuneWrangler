@@ -134,6 +134,39 @@ def test_the_run_actually_drops_a_track_it_has_given_up_on(tmp_processed_file: P
     assert _get_tracks_to_process([stuck, fresh], playlist) == [fresh]
 
 
+@pytest.mark.parametrize(
+    ("tried", "now", "queued"),
+    [
+        ("https://toneden.io/a", "https://droploud.com/track/a", True),
+        ("", "https://droploud.com/track/a", True),
+        ("https://toneden.io/a", "https://toneden.io/a", False),
+        (None, "https://droploud.com/track/a", False),
+    ],
+)
+def test_a_given_up_track_is_tried_again_once_its_link_changes(
+    tmp_processed_file: Path, tried: str | None, now: str, queued: bool
+) -> None:
+    from soundcloud_dl.main import _gave_up_on, _get_tracks_to_process
+    from soundcloud_dl.playlist import TrackItem
+
+    playlist = "https://soundcloud.com/u/sets/p"
+    track = TrackItem(url="https://soundcloud.com/u/stuck", purchase_url=now)
+    for _ in range(3):
+        resume.record_state(playlist, track.url, "manual_review", link=tried)
+
+    assert _get_tracks_to_process([track], playlist) == ([track] if queued else [])
+    assert bool(_gave_up_on([track], playlist)) is not queued
+
+
+def test_a_new_link_gets_its_own_three_tries(tmp_processed_file: Path) -> None:
+    playlist, url = "https://soundcloud.com/u/sets/p", "https://soundcloud.com/u/stuck"
+    for _ in range(3):
+        resume.record_state(playlist, url, "manual_review", link="https://toneden.io/a")
+    resume.record_state(playlist, url, "manual_review", link="https://droploud.com/track/a")
+
+    assert resume.load_attempts(playlist)[url] == 1
+
+
 def test_a_track_with_budget_left_is_still_queued(tmp_processed_file: Path) -> None:
     from soundcloud_dl.main import _get_tracks_to_process
     from soundcloud_dl.playlist import TrackItem
