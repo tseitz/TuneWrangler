@@ -102,6 +102,12 @@ def test_capture_puts_the_log_level_back() -> None:
         "https://cdn.example/f?X-Amz-Signature=xxxxxxxxxxxx",
         '<input type="hidden" name="csrf" value="xxxxxxxxxxxx">',
         "Set-Cookie: sid=xxxxxxxxxxxx; Path=/",
+        r"bot\u" "0040example.com",
+        '<meta name="csrf-token" content="xxxxxxxxxxxx">',
+        '<input title="a > b" name="csrf" value="xxxxxxxxxxxx">',
+        '<input value="xxxxxxxxxxxx" data-x="1" id="auth_nonce">',
+        '{"csrf":"xxxxxxxxxxxx"}',
+        "api_key = xxxxxxxxxxxx",
     ],
 )
 def test_private_values_are_redacted_everywhere(folders: Path, monkeypatch, secret: str) -> None:
@@ -123,9 +129,23 @@ def test_private_values_are_redacted_everywhere(folders: Path, monkeypatch, secr
 
 def test_a_hostile_page_cannot_stall_redaction() -> None:
     started = time.monotonic()
-    for text in ("a" * 400_000, "a-" * 200_000, "<input " * 60_000, "token" * 80_000):
+    for text in ("a" * 400_000, "a-" * 200_000, "<input " * 60_000, "token" * 80_000, "-eyJ" * 100_000, '<input "' * 50_000):
         evidence.redact(text)
     assert time.monotonic() - started < 5
+
+
+def test_a_secret_cut_in_half_by_the_size_limit_is_dropped(folders: Path, monkeypatch) -> None:
+    monkeypatch.setenv("TUNEWRANGLER_SC_PROXY_PASSWORD", "proxy-pass-123")
+    half = evidence._MAX_TEXT_CHARS - 7
+    page = "." * half + "proxy-pass-123" + "." * 50
+    with evidence.capture() as log:
+        (folders / "debug" / "Song.html").write_text(page)
+    log.lines.append(page[::-1].replace("321-ssap-yxorp", "proxy-pass-123"))
+    _collect(log)
+
+    folder = _only_folder(folders)
+    assert "proxy-p" not in (folder / "page.html").read_text()
+    assert "ass-123" not in (folder / "track.log").read_text()
 
 
 def test_half_a_surrogate_pair_does_not_stop_the_batch(folders: Path) -> None:

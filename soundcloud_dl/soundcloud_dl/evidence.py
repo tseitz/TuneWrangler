@@ -33,6 +33,8 @@ logger = logging.getLogger("soundcloud_dl.evidence")
 
 VERSION = 1
 _MAX_TEXT_CHARS = 400_000
+#: Longer than any pattern below matches, so a secret the size limit cut in half goes too.
+_CUT_EDGE_CHARS = 10_000
 _MAX_SCREENSHOTS = 6
 _MIN_PRIVATE_CHARS = 4
 
@@ -42,21 +44,33 @@ _PRIVATE_ENV_RE = re.compile(
 )
 _PATTERNS = (
     # Every run here is bounded: gate pages choose this text, and an open-ended one takes hours.
-    re.compile(r"(?<![\w.+-])[\w.+-]{1,64}(?:@|%40|&#64;|&#x40;)[\w-]{1,63}(?:\.[\w-]{1,63}){1,8}"),
+    re.compile(
+        r"(?<![\w.+-])[\w.+-]{1,64}(?:@|%40|&#64;|&#x40;|\\u"
+        r"0040)"
+        r"[\w-]{1,63}(?:\.[\w-]{1,63}){1,8}"
+    ),
     re.compile(r"\b(?:OAuth|Bearer)\s+[\w.~+/=-]{8,}", re.IGNORECASE),
     re.compile(
-        r"(?<![\w-])[\w-]{0,40}(?:token|secret|signature|session|sessionid|password)"
+        r"(?<![\w-])[\w-]{0,40}(?:token|secret|signature|session|sessionid|password"
+        r"|csrf|xsrf|nonce|auth|api[_-]?key)"
         r"\\?[\"']?\s{0,4}[=:]\s{0,4}\\?[\"']?[^&\s\"'<>\\]{6,}",
         re.IGNORECASE,
     ),
     re.compile(r"(?<=[?&#;])(?:code|state|sig|sid)=[^&\s\"'<>]{6,}", re.IGNORECASE),
     re.compile(r"\b(?:set-)?cookie\s{0,4}[=:][^\n]{1,4000}", re.IGNORECASE),
-    re.compile(r"\beyJ[\w-]{10,}\.[\w-]+\.[\w-]*"),
+    re.compile(r"(?<![\w-])eyJ[\w-]{10,4000}\.[\w-]{1,4000}\.[\w-]{0,1000}"),
 )
 _REDACTED = "[redacted]"
-_INPUT_RE = re.compile(r"<input\b[^>]{0,2000}>", re.IGNORECASE)
-_SECRET_INPUT_RE = re.compile(r"token|csrf|auth|session|nonce|password", re.IGNORECASE)
-_VALUE_RE = re.compile(r"(\bvalue\s{0,4}=\s{0,4})(\"[^\"]*\"|'[^']*'|[^\s>]+)", re.IGNORECASE)
+# Quoted parts apart, since a ">" inside one doesn't end the tag.
+_TAG_RE = re.compile(
+    r"<(?:input|meta)\b(?:[^<>\"']{1,500}+|\"[^\"]{0,2000}\"|'[^']{0,2000}'){0,60}+>", re.IGNORECASE
+)
+_SECRET_INPUT_RE = re.compile(
+    r"token|csrf|xsrf|auth|session|nonce|password|secret|api[_-]?key", re.IGNORECASE
+)
+_VALUE_RE = re.compile(
+    r"(\b(?:value|content)\s{0,4}=\s{0,4})(\"[^\"]*\"|'[^']*'|[^\s>]+)", re.IGNORECASE
+)
 
 
 @lru_cache(maxsize=1)
@@ -86,10 +100,18 @@ def _phone_pattern() -> re.Pattern[str] | None:
 
 def _forms(value: str) -> set[str]:
     """How a value may be spelled in a URL or a page."""
-    return {value, quote(value), quote(value, safe=""), escape(value), value.replace("@", "&#64;")}
+    at_signs = ("&#64;", r"\u" "0040")
+    return {
+        value,
+        quote(value),
+        quote(value, safe=""),
+        escape(value),
+        json.dumps(value)[1:-1],
+        *(value.replace("@", at) for at in at_signs),
+    }
 
 
-def _blank_secret_input(tag: re.Match[str]) -> str:
+def _blank_secret_tag(tag: re.Match[str]) -> str:
     if not _SECRET_INPUT_RE.search(tag[0]):
         return tag[0]
     return _VALUE_RE.sub(rf'\1"{_REDACTED}"', tag[0])
@@ -99,7 +121,7 @@ def redact(text: str) -> str:
     for value in _private_values():
         for form in _forms(value):
             text = re.sub(re.escape(form), _REDACTED, text, flags=re.IGNORECASE)
-    text = _INPUT_RE.sub(_blank_secret_input, text)
+    text = _TAG_RE.sub(_blank_secret_tag, text)
     phone = _phone_pattern()
     for pattern in (*_PATTERNS, *((phone,) if phone else ())):
         text = pattern.sub(_REDACTED, text)
@@ -156,7 +178,9 @@ def _write_text(dest: Path, text: str) -> None:
 
 def _copy_text(src: Path, dest: Path) -> None:
     text = src.read_text(encoding="utf-8", errors="replace")
-    _write_text(dest, redact(text[:_MAX_TEXT_CHARS]))
+    cut = len(text) > _MAX_TEXT_CHARS
+    clean = redact(text[:_MAX_TEXT_CHARS])
+    _write_text(dest, clean[:-_CUT_EDGE_CHARS] if cut else clean)
 
 
 def _copy_run(run: Path, dest: Path) -> None:
@@ -172,7 +196,11 @@ def _copy_run(run: Path, dest: Path) -> None:
 def _write(track: TrackItem, failure: dict[str, object], log: TrackLog, dest: Path) -> None:
     dest.mkdir(parents=True)
     # The end of the log is where the track failed.
-    _write_text(dest / "track.log", redact(log.text()[-_MAX_TEXT_CHARS:]))
+    text = log.text()
+    clean = redact(text[-_MAX_TEXT_CHARS:])
+    _write_text(
+        dest / "track.log", clean[_CUT_EDGE_CHARS:] if len(text) > _MAX_TEXT_CHARS else clean
+    )
     for path in get_debug_dir().iterdir():
         if path.stat().st_mtime < log.started:
             continue
