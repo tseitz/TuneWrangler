@@ -149,6 +149,8 @@ Deno.test("a fix can't add a way out of the sandbox, but may keep one already th
       "import ctypes",
       "import _ctypes",
       "import gc",
+      "e.__traceback__.tb_frame.f_locals",
+      "fn.__closure__[0].cell_contents = None",
       "import \u{ff43}types",
       "from _posixsubprocess import fork_exec",
       'getattr(__builtins__, "x")',

@@ -166,7 +166,7 @@ export const isTest = (path: string) => TEST.test(path);
 
 /** Ways out of the sandbox, past the checks, or into code nobody can read. No gate fix needs one. */
 const REFUSED =
-  /\b(?:_?ctypes|cffi|_imp|gc|__main__|__code__|addaudithook|_?posixsubprocess|subprocess|posix_spawn\w*|importlib|__import__|__builtins__|builtins|eval|exec|execv\w*|sysctl\w*|marshal|pickle|base64|codecs|globals|__dict__|__globals__|__subclasses__)\b|\bos\.(?:system|popen|fork|environ|getenv)|\bsys\.modules|(?<!\.)\bcompile\(|gitleaks:allow/;
+  /\b(?:_?ctypes|cffi|_imp|gc|__main__|__code__|__closure__|cell_contents|__traceback__|tb_frame|f_locals|f_globals|f_back|_getframe|addaudithook|_?posixsubprocess|subprocess|posix_spawn\w*|importlib|__import__|__builtins__|builtins|eval|exec|execv\w*|sysctl\w*|marshal|pickle|base64|codecs|globals|__dict__|__globals__|__subclasses__)\b|\bos\.(?:system|popen|fork|environ|getenv)|\bsys\.modules|(?<!\.)\bcompile\(|gitleaks:allow/;
 
 /** The first line `after` adds that uses one of those, or null. */
 function refusedLine(before: string, after: string): string | null {
