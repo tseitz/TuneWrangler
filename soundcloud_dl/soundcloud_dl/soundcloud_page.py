@@ -41,6 +41,7 @@ _GATE_DOMAINS = frozenset(
         "backstaged.io",
         "followeb.de",
         "laylo.com",
+        "mediafire.com",
         # Skipped domain — still extracted so main.py records why a track is skipped
         # instead of falling through to 'manual_review'. _poll_gate_sc_url prefers any
         # other gate over these, and over laylo.

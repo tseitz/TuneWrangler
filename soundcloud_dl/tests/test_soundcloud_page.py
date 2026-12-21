@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from urllib.parse import quote
+
 import pytest
 
 from soundcloud_dl.soundcloud_page import _decode_gate_sc, gate_in_description
@@ -95,6 +97,12 @@ def test_unwrap_gate_sc(href: str, expected: str) -> None:
 def test_gate_in_description_finds_the_gate_link() -> None:
     text = "Out now on vinyl https://x.bandcamp.com/album/y\nFREE DL: https://hypeddit.com/a/b."
     assert gate_in_description(text) == "https://hypeddit.com/a/b"
+
+
+def test_a_mediafire_file_in_the_description_is_the_gate() -> None:
+    link = "https://www.mediafire.com/file/8gzwwj/HOJ_-_PLAY_IT_%2528FINAL%2529.wav/file"
+    assert gate_in_description(f"{link}\n\nTHANKS FOR ALL THE SUPPORT!!") == link
+    assert _decode_gate_sc(f"https://gate.sc?url={quote(link, safe='')}&token=a") == link
 
 
 def test_gate_in_description_unwraps_gate_sc() -> None:
