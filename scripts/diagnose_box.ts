@@ -2,7 +2,8 @@
  * A throwaway copy of the downloader for one diagnosis. A session that read untrusted pages edits
  * it, so nothing in it runs outside the macOS sandbox: no network, no keychain, no other programs,
  * no reading the rest of the home folder, and no writing to the code while it is being checked.
- * The sandbox can't stop ctypes reading other processes' environments; changeProblem() refuses it.
+ * The profile can't stop ctypes reading other processes' environments, so RUN_TESTS and
+ * changeProblem() both refuse it.
  */
 import { dirname, join, relative } from "@std/path";
 import { walk } from "@std/fs";
@@ -24,6 +25,25 @@ const PROFILE = `(version 1)
 (allow file-read* (subpath (param "ROOT")) (subpath (param "PYTHON")))
 (deny file-write*)
 (allow file-write* (subpath (param "TMP")) (subpath (param "WRITABLE")) (literal "/dev/null"))
+`;
+/** Runs pytest with ctypes and new programs refused, since the profile can't refuse ctypes. */
+const RUN_TESTS = `
+import _posixsubprocess, subprocess, sys
+
+def refuse(event, args):
+    if event.startswith("ctypes.") or event in {"os.exec", "os.posix_spawn", "subprocess.Popen"}:
+        raise PermissionError(f"{event} is not allowed here")
+    if event == "import" and args[0] in {"ctypes", "_ctypes"}:
+        raise ImportError(f"{args[0]} is not allowed here")
+
+def no_fork_exec(*_):
+    raise PermissionError("starting a program is not allowed here")
+
+_posixsubprocess.fork_exec = subprocess._fork_exec = no_fork_exec
+sys.addaudithook(refuse)
+sys.path.insert(0, "")
+import pytest
+sys.exit(pytest.main(sys.argv[1:]))
 `;
 const PACKAGE = "soundcloud_dl/soundcloud_dl";
 const TESTS = "soundcloud_dl/tests/";
@@ -123,6 +143,7 @@ export class Box {
       for (const dir of ["work", "base"]) await must("tar", ["-xf", tar, "-C", join(root, dir)]);
       await Deno.mkdir(join(root, "work", "logs"));
       await Deno.writeTextFile(join(root, "profile.sb"), PROFILE);
+      await Deno.writeTextFile(join(root, "run_tests.py"), RUN_TESTS);
       // Before any session: this builds the package, outside the sandbox.
       await must("uv", ["sync", "--frozen", "--project", "soundcloud_dl"], {
         cwd: join(root, "work"),
@@ -170,8 +191,8 @@ export class Box {
     });
   }
 
-  private async test(paths: string[]): Promise<TestRun> {
-    return readTestRun(await this.sandboxed("python", ["-m", "pytest", "-q", "-p", "no:cacheprovider", ...paths]));
+  async test(paths: string[]): Promise<TestRun> {
+    return readTestRun(await this.sandboxed("python", [join(this.root, "run_tests.py"), "-q", "-p", "no:cacheprovider", ...paths]));
   }
 
   /** A few tests need a port or a signal the sandbox denies, so a fix is held to what passed before it. */

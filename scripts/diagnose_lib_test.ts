@@ -146,6 +146,7 @@ Deno.test("a fix can't add a way out of the sandbox, but may keep one already th
   for (
     const line of [
       "import ctypes",
+      "import \u{ff43}types",
       "from _posixsubprocess import fork_exec",
       'getattr(__builtins__, "x")',
       "os.system('x')",
@@ -180,7 +181,7 @@ Deno.test("private values are caught in new text, but not where the file already
 });
 
 Deno.test("PR text from a session can't ping, hide text or load images", () => {
-  assertEquals(publicText("hi @someone <!-- hidden --> ![x](https://e.example/p.png) <img src=x>", 200), "hi someone  [x](https://e.example/p.png)");
+  assertEquals(publicText("hi @someone <!-- hidden --> ![x](https://e.example/p.png) <img src=x>", 200), "hi someone  [x](https://e.example/p.png) &lt;img src=x>");
   assertEquals(prTitle("fix(gates): press @bob's button\nnow"), "fix(soundcloud_dl): press bob's button now");
   assert(prTitle("x".repeat(200)).length < 72);
   assertEquals(prTitle(""), "fix(soundcloud_dl): handle a gate that failed overnight");
@@ -189,17 +190,25 @@ Deno.test("PR text from a session can't ping, hide text or load images", () => {
 Deno.test("the PR body names the failing test and the tracks it frees", () => {
   const d: Diagnosis = { verdict: "our_bug", cause: "c", step: "", pr_title: "t", pr_body: "It missed the button." };
   const cause = { key: "k", evidence: [{ dir: "d", failure: failure({ url: "https://soundcloud.com/u/song?in=me/sets/x" }) }] };
-  const body = prBody(d, cause, [`${TEST}::test_it`]);
+  const body = prBody(d, cause, [`${TEST}::test_it`], new Map([[TEST, "def test_it():"]]));
   assert(body.startsWith("It missed the button.\n\n"));
   assert(body.includes(`\`${TEST}::test_it\``));
   assert(body.includes("- https://soundcloud.com/u/song\n"));
   assertEquals(branchName(cause, "202612210300"), "nightly-fix/202612210300-gate-example-song");
 });
 
+Deno.test("PR text stays safe when removing one trick would leave another", () => {
+  const text = publicText("@@user !![x](u) <im<b>g\nsrc=x> <img\nsrc=x>", 200);
+  assert(!/[@<]|!\[/.test(text), text);
+  assertEquals(prTitle("ping @@bob <b>now"), "fix(soundcloud_dl): ping bob bnow".replace("bnow", "b>now"));
+});
+
 Deno.test("only real test names reach the PR", () => {
+  const files = new Map([[TEST, "def test_it(x):\nasync def test_two():"], [SRC, "def test_src():"]]);
+  assertEquals(testNames([`${TEST}::test_leaked`, `${TEST}::test_src`], files), []);
   assertEquals(
-    testNames([`${TEST}::test_it[a-1]`, `${TEST}::test_it[b]`, `${TEST}::x\`![p](https://evil.example/x.png)`, "@someone", TEST]),
-    [`${TEST}::test_it`, TEST],
+    testNames([`${TEST}::test_it[a-1]`, `${TEST}::test_it[b]`, `${TEST}::x\`![p](https://evil.example/x.png)`, "@someone", `${TEST}::test_two`], files),
+    [`${TEST}::test_it`, `${TEST}::test_two`],
   );
 });
 

@@ -171,7 +171,8 @@ const REFUSED =
 /** The first line `after` adds that uses one of those, or null. */
 function refusedLine(before: string, after: string): string | null {
   const had = new Set(before.split("\n"));
-  return after.split("\n").find((line) => !had.has(line) && REFUSED.test(line)) ?? null;
+  // Python reads look-alike letters in a name as the plain ones, so look at them that way.
+  return after.split("\n").find((line) => !had.has(line) && REFUSED.test(line.normalize("NFKC"))) ?? null;
 }
 
 /** Why this set of changed files can't become a PR, or null. `before` gives a file's old text. */
@@ -227,31 +228,38 @@ export function leaks(text: string, before: string, values: string[]): number {
 export function publicText(text: string, max: number): string {
   return text
     .replace(/<!--[\s\S]*?(-->|$)/g, "")
-    .replace(/<[^>\n]*>/g, "")
-    .replace(/!\[/g, "[")
-    .replace(/@(?=[\w-])/g, "")
+    .replace(/</g, "&lt;")
+    .replace(/!+\[/g, "[")
+    .replace(/@/g, "")
     .trim()
     .slice(0, max);
 }
 
+/** The same for a title or commit message, which GitHub shows as plain text. */
+export function plainLine(text: string): string {
+  return oneLine(text.replace(/[@<]/g, ""));
+}
+
 export function prTitle(title: string): string {
-  const clean = oneLine(publicText(title, 200)).replace(/^fix(\([^)]*\))?!?:\s*/i, "");
+  const clean = plainLine(title).replace(/^fix(\([^)]*\))?!?:\s*/i, "");
   return `fix(soundcloud_dl): ${clean || "handle a gate that failed overnight"}`.slice(0, 71).trimEnd();
 }
 
-/** The names come from the output of code the session wrote, so only real test names pass. */
-export function testNames(printed: string[]): string[] {
-  const names = printed.map((t) => t.replace(/\[.*$/, "")).filter((t) => /^soundcloud_dl\/tests\/test_[\w-]+\.py(::\w+)*$/.test(t));
-  return [...new Set(names)].slice(0, 6);
+/** The names come from the output of code the session wrote, so only tests in its files pass. */
+export function testNames(printed: string[], files: Map<string, string>): string[] {
+  const real = new Set([...files].filter(([path]) => isTest(path)).flatMap(([path, text]) =>
+    [...text.matchAll(/^\s*(?:async )?def (test_\w{1,120})\(/gm)].map((m) => `${path}::${m[1]}`)
+  ));
+  return [...new Set(printed.map((t) => t.replace(/\[.*$/, "")))].filter((t) => real.has(t)).slice(0, 6);
 }
 
-export function prBody(d: Diagnosis, cause: Cause, redTests: string[]): string {
+export function prBody(d: Diagnosis, cause: Cause, redTests: string[], files: Map<string, string>): string {
   const tracks = cause.evidence.map((e) => `- ${e.failure.url.split("?")[0]}`);
   return [
     publicText(d.pr_body, 3000) || publicText(d.cause, 500),
     "Written by the nightly diagnosis from the failed run's saved logs and screenshots. The gate itself was not replayed, so the live proof is the droplet's next run after the merge.",
     "## Before / after",
-    `Fails without the source change and passes with it: ${testNames(redTests).map((t) => `\`${t}\``).join(", ")}.`,
+    `Fails without the source change and passes with it: ${testNames(redTests, files).map((t) => `\`${t}\``).join(", ")}.`,
     "Tracks waiting on this, tried again on the first run after the merge:",
     tracks.join("\n"),
   ].join("\n\n") + "\n";

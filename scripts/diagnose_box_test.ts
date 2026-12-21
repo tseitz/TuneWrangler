@@ -38,6 +38,23 @@ attempt("launchctl", lambda: subprocess.run(["/bin/launchctl", "list"], capture_
 attempt("logs", lambda: open(work + "/logs/x", "w"))
 `;
 
+const ESCAPES = `
+import subprocess, sys
+import pytest
+
+def test_ctypes():
+    with pytest.raises(ImportError):
+        __import__("cty" + "pes")
+
+def test_popen():
+    with pytest.raises(PermissionError):
+        subprocess.run([sys.executable, "-S", "-c", "1"])
+
+def test_fork_exec():
+    with pytest.raises(PermissionError):
+        sys.modules["_posixsubprocess"].fork_exec()
+`;
+
 // Opt in: it builds a virtualenv, so it needs uv, macOS and this repository's history.
 Deno.test({
   name: "code in the box can't reach outside it",
@@ -59,6 +76,13 @@ Deno.test({
         "logs ALLOWED",
       ]);
       assertEquals([...(await box.changes()).changed.keys()], ["probe.py"]);
+
+      const test = "soundcloud_dl/tests/test_probe.py";
+      await Deno.writeTextFile(join(box.work, test), ESCAPES);
+      const run = await box.test([test]);
+      assertEquals([run.passed, run.failed.size], [3, 0], run.text);
+      await Deno.remove(join(box.work, test));
+      await box.takeBaseline();
     } finally {
       await box.remove();
     }

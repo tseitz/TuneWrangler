@@ -34,6 +34,7 @@ import {
   oneLine,
   parseDiagnosis,
   parseFailure,
+  plainLine,
   prBody,
   privateValues,
   type PrState,
@@ -206,8 +207,8 @@ async function diagnose(bin: string, cause: Cause, commit: string): Promise<Find
         commit,
         files: result.files,
         title: prTitle(d.pr_title),
-        message: oneLine(d.cause).replace(/@(?=\w)/g, ""),
-        body: prBody(d, cause, result.redTests),
+        message: plainLine(d.cause),
+        body: prBody(d, cause, result.redTests, result.files),
       };
       const leaked = await leakCount(box, fix);
       if (leaked) return { ...found, cause: `${found.cause} (fix held back: it contains ${leaked} private value(s))` };
