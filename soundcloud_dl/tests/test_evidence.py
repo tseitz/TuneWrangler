@@ -108,6 +108,8 @@ def test_capture_puts_the_log_level_back() -> None:
         '<input value="xxxxxxxxxxxx" data-x="1" id="auth_nonce">',
         '{"csrf":"xxxxxxxxxxxx"}',
         "api_key = xxxxxxxxxxxx",
+        "x-eyJxxxxxxxxxxxx.xxxxxx.xxxxxx",
+        f"eyJ{'x' * 5000}.{'x' * 5000}.{'x' * 5000}",
     ],
 )
 def test_private_values_are_redacted_everywhere(folders: Path, monkeypatch, secret: str) -> None:

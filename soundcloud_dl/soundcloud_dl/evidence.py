@@ -58,7 +58,7 @@ _PATTERNS = (
     ),
     re.compile(r"(?<=[?&#;])(?:code|state|sig|sid)=[^&\s\"'<>]{6,}", re.IGNORECASE),
     re.compile(r"\b(?:set-)?cookie\s{0,4}[=:][^\n]{1,4000}", re.IGNORECASE),
-    re.compile(r"(?<![\w-])eyJ[\w-]{10,4000}\.[\w-]{1,4000}\.[\w-]{0,1000}"),
+    re.compile(r"eyJ[\w-]{10,}+(?:\.[\w-]++){0,2}"),
 )
 _REDACTED = "[redacted]"
 # Quoted parts apart, since a ">" inside one doesn't end the tag.
