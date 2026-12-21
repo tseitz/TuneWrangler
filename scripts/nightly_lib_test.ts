@@ -6,6 +6,7 @@ import {
   freshState,
   type LastRun,
   lineAfter,
+  linesAfter,
   MAX_DEFERRALS,
   notificationTitle,
   onBattery,
@@ -134,6 +135,14 @@ Deno.test("the report names stuck downloads, a mass return and held downloads", 
   assertEquals(lines.some((l) => l.includes("came back 6")), true);
   assertEquals(lines.some((l) => l.includes("check recent additions")), true);
   assertEquals(lines.at(-1), "2 downloads waiting in logs/soundcloud_dl/downloads/");
+});
+
+Deno.test("the report says what each failed download waits on, and the title counts fixes", () => {
+  const state = { ...freshState("2026-10-09"), diagnosis: ["Song: fix ready to review — x — url", "Two: dead link"] };
+  const lines = reportLines({ state, lastRun: lastRun(), lastPrune: null, holding: 0 });
+  assertEquals(lines.slice(1, 3), state.diagnosis);
+  assertEquals(notificationTitle(state), "TuneWrangler ✓, 1 fix to review");
+  assertEquals(linesAfter("noise\ndiagnosis: a\n  diagnosis: b\ndiagnosis: c", "diagnosis: "), ["a", "c"]);
 });
 
 Deno.test("the report ignores run records from an earlier day", () => {

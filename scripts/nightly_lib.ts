@@ -1,3 +1,5 @@
+import { FIX_READY } from "./diagnose_lib.ts";
+
 export const STAGES = ["download", "rename", "prune", "tag"] as const;
 export type StageName = typeof STAGES[number];
 
@@ -27,6 +29,8 @@ export interface NightlyState {
   tagApplyLog: string | null;
   /** Absent in state files from before the check existed, and until a run settles. */
   namesDrift?: NamesDrift;
+  /** What each failed download is waiting on. Absent until the diagnosis has run. */
+  diagnosis?: string[];
 }
 
 export interface NamesDrift {
@@ -141,6 +145,10 @@ export function lineAfter(output: string, prefix: string): string | null {
   return null;
 }
 
+export function linesAfter(output: string, prefix: string): string[] {
+  return output.split("\n").filter((l) => l.startsWith(prefix)).map((l) => l.slice(prefix.length).trim());
+}
+
 export function lineWith(output: string, needle: string): string | null {
   return output.split("\n").find((l) => l.includes(needle))?.trim() ?? null;
 }
@@ -188,6 +196,7 @@ export function reportLines({ state, holding, namesDrift, ...records }: ReportIn
       (lastRun.error ? ` (${lastRun.error})` : "");
   }
   lines.push(`download: ${LABEL[dl.status]} — ${dlDetail}`);
+  lines.push(...(state.diagnosis ?? []));
   lines.push(`rename: ${LABEL[stages.rename.status]} — ${stages.rename.detail ?? ""}`);
   let pruneDetail = stages.prune.detail ?? "";
   if (lastPrune) {
@@ -212,5 +221,7 @@ export function reportLines({ state, holding, namesDrift, ...records }: ReportIn
 
 export function notificationTitle(state: NightlyState): string {
   const failed = STAGES.filter((s) => state.stages[s].status === "gave_up");
-  return failed.length ? `TuneWrangler: ${failed.join(", ")} failed` : "TuneWrangler ✓";
+  const fixes = (state.diagnosis ?? []).filter((l) => l.includes(FIX_READY)).length;
+  const review = fixes ? `, ${fixes} fix${fixes === 1 ? "" : "es"} to review` : "";
+  return (failed.length ? `TuneWrangler: ${failed.join(", ")} failed` : "TuneWrangler ✓") + review;
 }

@@ -22,6 +22,7 @@ deno task rM --suggest             # dry run + claude second opinion, no apply
 deno task rM --move                # legacy: parse + move all in one shot
 deno task rM --prune [--keep N]    # list backup runs beyond the newest N (5); --yes deletes
 deno task nightly [--force]        # one poll of the nightly job (see "Nightly job")
+deno task diagnose [--no-pr]       # why downloads failed; opens PRs for our bugs (see "Nightly job")
 deno task retag [--dir D] [--overwrite[-cosmetic]] [--yes]  # tags from `artist - album - title` names; dry run by default
 deno task retag --only NAME        # only this file (repeatable); a name not in the folder is an error
 deno task promote <manifest>       # copy manifest into tests/corpus/ as regression coverage
@@ -224,6 +225,23 @@ goes out and `logs/nightly/<date>.md` gets the report; output from every stage i
 and Rekordbox disagree (`rb sync-names`, read-only; never fails the night). Rekordbox import
 stays manual, so a download is tagged on the first run after it's imported.
 
+**Failure diagnosis.** `deno task diagnose` (`scripts/diagnose.ts`) runs once the core stages settle.
+Each failed track leaves an evidence folder (`evidence.py`: its DEBUG log, last page, screenshots;
+text redacted), which the droplet uploads to `<remote>/evidence`. Tracks that failed twice are
+grouped by cause (gate host + state + reason), and up to 3 causes a night get one `claude -p`
+session each. Its verdict: *our bug* (a PR on a `nightly-fix/` branch), *needs you* (the exact
+step), *dead link*, or *unsure*. A captcha or sign-in is reported without a session. Results are in
+`logs/nightly/diagnoses.json`; a cause is looked at again only when the link changes, a merged fix
+didn't help, or (unsure or no working fix) once more and then after new downloader code.
+The gate pages are untrusted and this repo is public, so keep these: the session has file tools
+only, in a copy of the code (`diagnose_box.ts`); its code runs only under `sandbox-exec` (no
+network, no home folder); a fix may touch only downloader source and `test_*.py`, needs a test that
+fails without it, and is held back if it holds a private `.env` value; the script, not the session,
+commits and opens the PR, and nothing merges it. A fix is proven only by the droplet's next run
+after the merge. `--no-pr` prints the fix instead; add `--evidence DIR --commit REF` to replay an
+old failure on old code. Env: `TUNEWRANGLER_DIAGNOSE_MODEL` (`opus`),
+`TUNEWRANGLER_DIAGNOSE_MAX_USD` (`5` per cause).
+
 **Download on the droplet.** With `TUNEWRANGLER_SC_REMOTE` set (`gdrive:TuneWrangler`, an rclone
 remote), the download stage runs no Chrome: it `rclone move`s `<remote>/inbox` into
 `logs/nightly/inbox/`, moves the files into `<DOWNLOADED_PATH>soundcloud/` (never overwriting;
@@ -270,7 +288,7 @@ needs Full Disk Access for the external drive; a deno upgrade changes that path.
   ad and tracker hosts in all tabs.
 - **`gate_handlers/`** — Per-host gate strategies. `base.py` defines `BaseGateHandler` with declarative steps (required/optional, depends_on). `__init__.py` maps URL hosts to handlers via `get_handler_for_url()`, with deferred imports. Every gate host routes to a Jev (judgment) handler in `jev.py`; an unregistered host falls back to one too. The only non-Jev route is `fanlink`, a link page that hands off to the real gate's handler. An unregistered host approves every SoundCloud consent screen; gaterush, InfluencePlanner and backstaged approve once per run (`oauth_approve_once`). Jev stops a run on a click cycle repeated 3 times (its confidence is not calibrated, so never gate on it), is never offered sign-in links (provider logins excepted), ends a gate that delivers a Google Drive folder as `unsupported` with the folder URL, and fetches a Dropbox file (`/scl/fi/`) that a gate opens in a new tab as the download. A droploud gate first checks droploud's session (`droploud_session.py`); signed out, it signs back in through "Continue with SoundCloud", approving only droploud's own grant, and if that fails the track ends `login_required`; after two failures (one, if SoundCloud is signed out too) later droploud gates in the run skip the attempt. The YAML step-list handlers (`hypeddit`, `toneden`, `followeb`, `pumpyoursound`) are still in the tree but unrouted — don't re-point a host at one. `captcha` and `oauth_popup` are shared helpers. Add a new host by subclassing `JevHandler` and registering it there.
 - **`captcha.py`** — Detects Cloudflare/captcha walls; pauses for manual completion.
-- **`resume.py`** — Records each URL's terminal state (`done`/`unsupported`/`captcha_pending`/`manual_review`/`failed`) in `logs/soundcloud_dl/processed.json`, per playlist. A track `done` or `unsupported` under any playlist is skipped on every playlist (`--retry-unsupported` lifts only the unsupported skip), so switching playlists doesn't redo settled gates. A `manual_review` track is dropped after 3 tries, and gets 3 more if its download link changes.
+- **`resume.py`** — Records each URL's terminal state (`done`/`unsupported`/`captcha_pending`/`manual_review`/`failed`) in `logs/soundcloud_dl/processed.json`, per playlist. A track `done` or `unsupported` under any playlist is skipped on every playlist (`--retry-unsupported` lifts only the unsupported skip), so switching playlists doesn't redo settled gates. A `manual_review` or `failed` track is dropped after 2 tries, and gets 2 more if its download link or the downloader's code changes.
 - **`playlist_cache.py`** — Caches playlist track lists in `logs/soundcloud_dl/playlist_cache.json` to skip API hits on re-runs.
 - **`track_index.py`** — `record_track()` saves what SoundCloud reported (uploader, `metadata_artist`, `label_name`, url) in `logs/soundcloud_dl/track_index.json`, keyed by the filename stem a download is saved under. `deno task rM` reads it.
 - **`playlist_prune.py`** — `deno task py --prune-playlist [--apply] [--allow-bulk]` removes tracks from `TUNEWRANGLER_SC_PLAYLIST_URL` once proven collected: a manifest `apply` entry links the track's URL to its approved name (a duplicate skip, to the file or same-run entry it matched; its `duplicate_of`), and that name (any extension) is in `TUNEWRANGLER_DJMUSIC_PATH`. Dry run by default; backs up the full track list to `logs/soundcloud_dl/playlist_backups/` before changing anything; refuses more than 20 removals of tracks never pruned before without `--allow-bulk` (emptying the playlist is fine). `logs/soundcloud_dl/prune_log.json` records each removal per playlist, so a track a stale SoundCloud client writes back counts as *returned* (exempt from the cap; 5+ in one run is flagged); `last_prune.json` records each run's result, errors included. Runs as the playlist **owner** (`--authorize-owner`, token in `logs/soundcloud_dl/owner_token.json`) — a different account from the bot token everything else uses.

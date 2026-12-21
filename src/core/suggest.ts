@@ -105,7 +105,7 @@ export function buildPrompt(examples: string, inputs: SuggestInput[]): string {
   ].join("\n");
 }
 
-function childEnv(): Record<string, string> {
+export function childEnv(): Record<string, string> {
   const env: Record<string, string> = {};
   for (const key of ["HOME", "PATH", "USER", "LOGNAME", "TMPDIR", "LANG", "SHELL"]) {
     const value = Deno.env.get(key);

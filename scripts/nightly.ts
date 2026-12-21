@@ -2,6 +2,7 @@
  * Nightly job: download → rename → prune → auto-tag. launchd polls this every 30 minutes and
  * on every volume mount; the gate decides whether anything runs. With TUNEWRANGLER_SC_REMOTE set,
  * the download stage pulls what the droplet (scripts/droplet/nightly.sh) downloaded instead.
+ * Failed downloads are then diagnosed (scripts/diagnose.ts), which may open pull requests.
  *
  *   deno task nightly            one poll (what launchd runs)
  *   deno task nightly --force    run today's stages again, ignoring the power gate
@@ -10,6 +11,7 @@
  */
 import { join } from "@std/path";
 import { acquireRunLock } from "../src/core/utils/runLock.ts";
+import { childEnv } from "../src/core/suggest.ts";
 import { TryLaterError } from "../src/core/utils/errors.ts";
 import {
   coreSettled,
@@ -19,6 +21,7 @@ import {
   type LastPrune,
   type LastRun,
   lineAfter,
+  linesAfter,
   lineWith,
   MAX_DEFERRALS,
   type NightlyState,
@@ -134,6 +137,7 @@ async function run(
   args: string[],
   timeoutMs: number,
   env?: Record<string, string>,
+  clearEnv = false,
 ): Promise<RunResult> {
   const enc = new TextEncoder();
   const shown = cmd === Deno.execPath() ? "deno" : cmd;
@@ -142,6 +146,7 @@ async function run(
     args,
     cwd: REPO,
     env,
+    clearEnv,
     stdin: "null",
     stdout: "piped",
     stderr: "piped",
@@ -274,6 +279,22 @@ async function checkNamesDrift(log: Deno.FsFile, state: NightlyState): Promise<v
   }
 }
 
+/** Never throws, and runs once a day: a broken diagnosis must not hold up the report. */
+async function diagnose(log: Deno.FsFile, state: NightlyState): Promise<void> {
+  if (state.diagnosis) return;
+  try {
+    // Other processes can read the environment a program starts with, and this one runs code a
+    // gate page may have influenced. It loads .env itself, where they can't.
+    const mise = Deno.env.get("MISE_TRUSTED_CONFIG_PATHS");
+    const env = { ...childEnv(), ...(mise ? { MISE_TRUSTED_CONFIG_PATHS: mise } : {}) };
+    const { code, output } = await run(log, Deno.execPath(), ["task", "diagnose"], 4 * HOUR, env, true);
+    const failed = code === 0 ? [] : [`diagnosis FAILED (exit ${code}) — see logs/nightly/${state.date}.log`];
+    state.diagnosis = [...linesAfter(output, "diagnosis: "), ...failed];
+  } catch (e) {
+    state.diagnosis = [`diagnosis FAILED — ${e instanceof Error ? e.message : e}`];
+  }
+}
+
 async function writeReport(state: NightlyState): Promise<string[]> {
   const lines = reportLines({
     state,
@@ -333,7 +354,8 @@ async function main(): Promise<void> {
   const previous = (await readJson<NightlyState>(STATE_FILE)) ?? undefined;
   // --force starts today over, as though the state were from another day.
   const state = freshState(today, force && previous ? { ...previous, date: "" } : previous);
-  if (runnable(state).length === 0) {
+  // No diagnosis yet means a run that died after its stages, before its notification.
+  if (runnable(state).length === 0 && state.diagnosis) {
     await release();
     await gate("today's run is finished");
   }
@@ -366,6 +388,9 @@ async function main(): Promise<void> {
 
     if (coreSettled(state)) {
       await checkNamesDrift(log, state);
+      await writeReport(state);
+      await diagnose(log, state);
+      await saveState(state);
       const lines = await writeReport(state);
       const title = notificationTitle(state);
       if (state.notified !== title && await notify(title, lines.join("\n"))) state.notified = title;
