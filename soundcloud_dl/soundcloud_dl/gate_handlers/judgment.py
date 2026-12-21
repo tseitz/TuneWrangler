@@ -359,6 +359,24 @@ def _dialog_continue(
     }
 
 
+_CONFIRM_TEXTS = frozenset({"i've done it", "i did it"})
+
+
+def _confirm_done(live: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """Droploud's confirm for a link the gate asked to have opened, or nothing.
+
+    It is missing or disabled until that link has been opened, so an enabled one is the next
+    step. `live` must already leave out dead and disabled keys.
+    """
+    return {
+        k: el
+        for k, el in live.items()
+        if el["tag"] == "button"
+        and " ".join(el["text"].lower().replace("\N{RIGHT SINGLE QUOTATION MARK}", "'").split())
+        in _CONFIRM_TEXTS
+    }
+
+
 def _same_page(a: dict[str, dict[str, Any]], b: dict[str, dict[str, Any]]) -> bool:
     """Whether two snapshots show the same page, ignoring `covered`.
 
@@ -627,7 +645,7 @@ class JudgmentGateHandler(GateHandler):
         # of the links above it have been opened, and the model pressed it at 0.50 instead
         # of opening them.
         live = {k: el for k, el in offered.items() if k not in dead_keys and not el.get("disabled")}
-        live = _dialog_continue(snapshot, live) or live
+        live = _dialog_continue(snapshot, live) or _confirm_done(live) or live
         criteria: dict[str, str | None] = {
             key: self._describe(el) for key, el in (live or offered).items()
         }

@@ -248,7 +248,7 @@ async def test_a_sign_in_link_is_never_offered_to_the_model() -> None:
     page = types.SimpleNamespace(url="https://droploud.com/track/1")
     snapshot = {
         "login": _el("login", tag="a", text="Login to autocomplete matching steps"),
-        "did": _el("did", text="I did it"),
+        "did": _el("did", text="Follow"),
     }
 
     await handler._ask_choice(page, snapshot)
@@ -930,6 +930,32 @@ async def test_a_dialog_over_the_download_offers_only_its_continue(
         "dl": _el("dl", **_DOWNLOAD, **download),
         "artist": _el("artist", tag="a", text="aiser", href="https://soundcloud.com/aiser-dubz"),
         "go": _el("go", **({"text": "continue"} | button)),
+    }
+
+    await handler._ask_choice(page, snapshot, dead)
+
+    assert [e["key"] for e in sent["state"]["elements"]] == offered
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("confirm", "dead", "offered"),
+    [
+        ({}, frozenset(), ["done"]),
+        ({"text": "I\N{RIGHT SINGLE QUOTATION MARK}ve done it"}, frozenset(), ["done"]),
+        ({"text": "I did it"}, frozenset(), ["done"]),
+        ({"disabled": True}, frozenset(), ["skip", "open"]),
+        ({}, frozenset({"done"}), ["skip", "open"]),
+    ],
+)
+async def test_an_enabled_confirm_is_the_only_thing_offered(confirm, dead, offered) -> None:
+    handler = _handler()
+    handler._client, sent = _client_answering("done", 0.9)
+    page = types.SimpleNamespace(url="https://droploud.com/track/1")
+    snapshot = {
+        "skip": _el("skip", tag="a", text="SKIP TO MAIN CONTENT", href="#main"),
+        "open": _el("open", text="Open\nInstagram, @soundzzzbeats"),
+        "done": _el("done", **({"text": "I've done it"} | confirm)),
     }
 
     await handler._ask_choice(page, snapshot, dead)
