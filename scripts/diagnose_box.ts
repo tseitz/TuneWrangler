@@ -30,17 +30,22 @@ const PROFILE = `(version 1)
 const RUN_TESTS = `
 import _posixsubprocess, subprocess, sys
 
-def refuse(event, args):
-    if event.startswith("ctypes.") or event in {"os.exec", "os.posix_spawn", "subprocess.Popen"}:
-        raise PermissionError(f"{event} is not allowed here")
-    if event == "import" and args[0] in {"ctypes", "_ctypes"}:
-        raise ImportError(f"{args[0]} is not allowed here")
+def install():
+    def refuse(event, args):
+        if event == "object.__setattr__" and args[0] is refuse:
+            raise PermissionError("the block can't be rewritten")
+        if event.startswith(("ctypes.", "gc.get_")) or event in {"os.exec", "os.posix_spawn", "subprocess.Popen"}:
+            raise PermissionError(f"{event} is not allowed here")
+        if event == "import" and args[0] in {"ctypes", "_ctypes"}:
+            raise ImportError(f"{args[0]} is not allowed here")
 
-def no_fork_exec(*_):
-    raise PermissionError("starting a program is not allowed here")
+    def no_fork_exec(*_):
+        raise PermissionError("starting a program is not allowed here")
 
-_posixsubprocess.fork_exec = subprocess._fork_exec = no_fork_exec
-sys.addaudithook(refuse)
+    _posixsubprocess.fork_exec = subprocess._fork_exec = no_fork_exec
+    sys.addaudithook(refuse)
+
+install()
 sys.path.insert(0, "")
 import pytest
 sys.exit(pytest.main(sys.argv[1:]))

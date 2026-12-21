@@ -13,6 +13,7 @@ import {
   needsDiagnosis,
   parseDiagnosis,
   parseFailure,
+  plainLine,
   prBody,
   privateValues,
   type PrState,
@@ -146,6 +147,8 @@ Deno.test("a fix can't add a way out of the sandbox, but may keep one already th
   for (
     const line of [
       "import ctypes",
+      "import _ctypes",
+      "import gc",
       "import \u{ff43}types",
       "from _posixsubprocess import fork_exec",
       'getattr(__builtins__, "x")',
@@ -178,6 +181,8 @@ Deno.test("private values are caught in new text, but not where the file already
   assertEquals(leaks("nothing here", "", values), 0);
   assertEquals(leaks("?to=bot%40example.com", "", values), 1);
   assertEquals(leaks("bot&#64;example.com", "", values), 1);
+  assertEquals(leaks(publicText("mail bot@example.com", 200), "", values), 1);
+  assertEquals(leaks(plainLine("mail bot@example.com"), "", values), 1);
 });
 
 Deno.test("PR text from a session can't ping, hide text or load images", () => {
@@ -198,7 +203,7 @@ Deno.test("the PR body names the failing test and the tracks it frees", () => {
 });
 
 Deno.test("PR text stays safe when removing one trick would leave another", () => {
-  const text = publicText("@@user !![x](u) <im<b>g\nsrc=x> <img\nsrc=x>", 200);
+  const text = publicText("@@user !![x](u) !@[x](u) !@@[x](u) <im<b>g\nsrc=x> <img\nsrc=x>", 200);
   assert(!/[@<]|!\[/.test(text), text);
   assertEquals(prTitle("ping @@bob <b>now"), "fix(soundcloud_dl): ping bob bnow".replace("bnow", "b>now"));
 });

@@ -210,7 +210,7 @@ async function diagnose(bin: string, cause: Cause, commit: string): Promise<Find
         message: plainLine(d.cause),
         body: prBody(d, cause, result.redTests, result.files),
       };
-      const leaked = await leakCount(box, fix);
+      const leaked = await leakCount(box, fix, d);
       if (leaked) return { ...found, cause: `${found.cause} (fix held back: it contains ${leaked} private value(s))` };
       return { ...found, fix };
     }
@@ -221,9 +221,9 @@ async function diagnose(bin: string, cause: Cause, commit: string): Promise<Find
   }
 }
 
-async function leakCount(box: Box, fix: Fix): Promise<number> {
+async function leakCount(box: Box, fix: Fix, d: Diagnosis): Promise<number> {
   const values = privateValues(Deno.env.toObject());
-  let count = leaks([fix.title, fix.message, fix.body, fix.branch, ...fix.files.keys()].join("\n"), "", values);
+  let count = leaks([d.pr_title, d.pr_body, d.cause, fix.title, fix.message, fix.body, fix.branch, ...fix.files.keys()].join("\n"), "", values);
   for (const [path, text] of fix.files) count += leaks(text, await box.base(path), values);
   return count;
 }

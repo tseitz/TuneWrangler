@@ -166,7 +166,7 @@ export const isTest = (path: string) => TEST.test(path);
 
 /** Ways out of the sandbox, past the checks, or into code nobody can read. No gate fix needs one. */
 const REFUSED =
-  /\b(?:ctypes|cffi|_?posixsubprocess|subprocess|posix_spawn\w*|importlib|__import__|__builtins__|builtins|eval|exec|execv\w*|sysctl\w*|marshal|pickle|base64|codecs|globals|__dict__|__globals__|__subclasses__)\b|\bos\.(?:system|popen|fork|environ|getenv)|\bsys\.modules|(?<!\.)\bcompile\(|gitleaks:allow/;
+  /\b(?:_?ctypes|cffi|_imp|gc|__main__|__code__|addaudithook|_?posixsubprocess|subprocess|posix_spawn\w*|importlib|__import__|__builtins__|builtins|eval|exec|execv\w*|sysctl\w*|marshal|pickle|base64|codecs|globals|__dict__|__globals__|__subclasses__)\b|\bos\.(?:system|popen|fork|environ|getenv)|\bsys\.modules|(?<!\.)\bcompile\(|gitleaks:allow/;
 
 /** The first line `after` adds that uses one of those, or null. */
 function refusedLine(before: string, after: string): string | null {
@@ -209,7 +209,7 @@ export function privateValues(env: Record<string, string>): string[] {
 
 function forms(value: string): string[] {
   const inHtml = value.replace(/&/g, "&amp;").replace(/</g, "&lt;");
-  const spelled = [value, encodeURI(value), encodeURIComponent(value), inHtml, value.replace(/@/g, "&#64;")];
+  const spelled = [value, encodeURI(value), encodeURIComponent(value), inHtml, value.replace(/@/g, "&#64;"), value.replace(/[@<]/g, "")];
   return [...new Set(spelled.map((s) => s.toLowerCase()))];
 }
 
@@ -229,8 +229,8 @@ export function publicText(text: string, max: number): string {
   return text
     .replace(/<!--[\s\S]*?(-->|$)/g, "")
     .replace(/</g, "&lt;")
-    .replace(/!+\[/g, "[")
     .replace(/@/g, "")
+    .replace(/!+\[/g, "[")
     .trim()
     .slice(0, max);
 }

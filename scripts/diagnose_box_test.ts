@@ -50,6 +50,11 @@ def test_popen():
     with pytest.raises(PermissionError):
         subprocess.run([sys.executable, "-S", "-c", "1"])
 
+def test_the_block_cannot_be_found():
+    assert not hasattr(sys.modules["__main__"], "refuse")
+    with pytest.raises(PermissionError):
+        __import__("g" + "c").get_objects()
+
 def test_fork_exec():
     with pytest.raises(PermissionError):
         sys.modules["_posixsubprocess"].fork_exec()
@@ -80,7 +85,7 @@ Deno.test({
       const test = "soundcloud_dl/tests/test_probe.py";
       await Deno.writeTextFile(join(box.work, test), ESCAPES);
       const run = await box.test([test]);
-      assertEquals([run.passed, run.failed.size], [3, 0], run.text);
+      assertEquals([run.passed, run.failed.size], [4, 0], run.text);
       await Deno.remove(join(box.work, test));
       await box.takeBaseline();
     } finally {
