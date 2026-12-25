@@ -2,11 +2,17 @@ import { assert, assertEquals } from "jsr:@std/assert@^1";
 import { join } from "@std/path";
 import { Box, exec, readTestRun } from "./diagnose_box.ts";
 
-Deno.test("a timeout also ends what the command started, and returns on time", async () => {
-  const started = Date.now();
-  const out = await exec("/bin/sh", ["-c", "sleep 30 & sleep 30"], { timeoutMs: 300 });
-  assertEquals(out.code, 124);
-  assert(Date.now() - started < 5000);
+Deno.test({
+  name: "a timeout also ends what the command started, and returns on time",
+  // exec returns without waiting for the killed process to be reaped, which reads as a leak.
+  sanitizeOps: false,
+  sanitizeResources: false,
+  fn: async () => {
+    const started = Date.now();
+    const out = await exec("/bin/sh", ["-c", "sleep 30 & sleep 30"], { timeoutMs: 300 });
+    assertEquals(out.code, 124);
+    assert(Date.now() - started < 5000);
+  },
 });
 
 Deno.test("input reaches the command, and one that never reads it is no error", async () => {

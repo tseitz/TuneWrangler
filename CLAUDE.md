@@ -347,7 +347,8 @@ logs/
 
 ## Conventions
 
-- **Runtimes**: Deno 2.6.9, Python 3.12, FFmpeg 7.1.1 (managed via `.mise.toml`).
+- **Runtimes**: Deno and FFmpeg at the versions in `.mise.toml` (mise on the laptop; `scripts/droplet/setup.sh`
+  reads the same file), Python 3.12.
 - **Env vars**: Main tool uses `TUNEWRANGLER_*_PATH`; soundcloud_dl uses `TUNEWRANGLER_SC_*`; rekordbox uses `TUNEWRANGLER_RB_*` plus `TUNEWRANGLER_DJMUSIC_PATH` for `sync-names` (via the repo-root `.env`). soundcloud_dl always loads repo-root `.env` via its own config loader; on the Deno side only `rM`, `cli`, and `./tunewrangler` load it (via `--env-file`, needed for `--judge`'s `TYPESAFE_API_KEY`) — the other Deno tasks read only real environment variables. Template lives at `.env.example` (root).
 - **Python tooling**: uv, ruff (line-length 100, select ALL minus D/COM812/ISC001), ty. `rekordbox/` uses a lenient ruff select (E,F,I,UP,B) for now; tighten later.
 - **Markdown**: markdownlint enforced (`.markdownlint.json`). Lines under 100 chars; blank lines around code blocks and headers.

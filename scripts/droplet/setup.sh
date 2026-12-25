@@ -13,7 +13,8 @@
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
-DENO_VERSION=2.6.9
+DENO_VERSION=$(sed -n 's/^deno = "\(.*\)"$/\1/p' "$REPO/.mise.toml")
+[ -n "$DENO_VERSION" ] || { echo "no deno version in $REPO/.mise.toml" >&2; exit 1; }
 # Root-owned: the AppArmor rule below lifts a sandbox limit for whatever binary sits at this path.
 CHROME_ROOT=/opt/chrome-for-testing
 

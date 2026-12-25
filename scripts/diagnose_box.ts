@@ -77,7 +77,7 @@ export async function exec(
     // Its own process group, so the timeout also ends anything it started.
     detached: true,
   }).spawn();
-  let timer: number | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   const timedOut = new Promise<null>((resolve) => timer = setTimeout(() => resolve(null), timeoutMs));
   const output = child.output();
   if (input !== undefined) {

@@ -8,7 +8,7 @@ import { TryLaterError } from "./errors.ts";
 export async function acquireRunLock(path: string, waitMs = 2000): Promise<() => Promise<void>> {
   const file = await Deno.open(path, { create: true, write: true });
   const locked = file.lock(true).then(() => true);
-  let timer: number | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   const timedOut = new Promise<false>((resolve) => timer = setTimeout(() => resolve(false), waitMs));
   const acquired = await Promise.race([locked, timedOut]);
   clearTimeout(timer);
