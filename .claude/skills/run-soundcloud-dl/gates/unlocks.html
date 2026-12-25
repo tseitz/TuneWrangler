@@ -1,0 +1,29 @@
+<!doctype html>
+<title>Sandbox gate: unlocks</title>
+<style>
+  body { font: 16px system-ui; max-width: 420px; margin: 40px auto }
+  a, button, input, label, textarea { display: block; margin: 12px 0; padding: 8px }
+  .disabled { opacity: 0.4 }
+</style>
+<h1>Mungk - Sentinel (free download)</h1>
+<p>Do all four to unlock the track.</p>
+<input name="email" type="email" placeholder="Your email">
+<label><input type="checkbox" id="agree"> I agree to receive emails</label>
+<textarea name="comment" placeholder="Leave a comment"></textarea>
+<button data-step="follow" class="undone">Follow on SoundCloud</button>
+<a id="gateDownloadButton" class="disabled" href="javascript:void(0)">FREE DOWNLOAD</a>
+<script>
+  const email = document.querySelector("[name=email]");
+  const agree = document.querySelector("#agree");
+  const comment = document.querySelector("[name=comment]");
+  const follow = document.querySelector("[data-step=follow]");
+  const download = document.querySelector("#gateDownloadButton");
+  const check = () => {
+    if (!email.value.includes("@") || !comment.value || !agree.checked || !follow.classList.contains("done")) return;
+    download.classList.remove("disabled");
+    download.href = "/track.wav";
+  };
+  email.oninput = comment.oninput = agree.onchange = check;
+  // Real gates confirm an action some time after the click.
+  follow.onclick = () => setTimeout(() => { follow.className = "done"; check(); }, 700);
+</script>

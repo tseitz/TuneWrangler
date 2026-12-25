@@ -35,6 +35,7 @@ const HELP = `driver.ts <command>       sandbox: ${SANDBOX}  (override: TW_SANDB
   decide <source/src> <apply|review|skip> [new name]
                                 edit the newest manifest, as the user would
   apply [manifest]              rM --apply (default: newest); refuses a manifest outside the sandbox
+  retag [retag flags]           deno task retag over the sandbox Collection
   tree                          list the sandbox's files; Collection files with their tags
   name <source> <file> [artist album title]
                                 what would rM call this file? No sandbox, no IO
@@ -122,7 +123,13 @@ async function init(): Promise<void> {
   console.log(`Sandbox ready: ${SANDBOX}`);
 }
 
-async function runRename(flags: string[], { realClaude = false, quiet = false } = {}): Promise<{ code: number; output: string }> {
+const runRename = (flags: string[], options = {}) => runScript("renameMusic.ts", flags, options);
+
+async function runScript(
+  script: string,
+  flags: string[],
+  { realClaude = false, quiet = false }: { realClaude?: boolean; quiet?: boolean } = {},
+): Promise<{ code: number; output: string }> {
   await requireSandbox();
   // A cleared environment and the sandbox's own .env: nothing here can name the real library.
   const env: Record<string, string> = {};
@@ -134,7 +141,7 @@ async function runRename(flags: string[], { realClaude = false, quiet = false } 
   const out = await new Deno.Command(Deno.execPath(), {
     args: [
       "run", "-A", "--config", join(REPO, "deno.json"), `--env-file=${join(SANDBOX, ".env")}`,
-      join(REPO, "src/processors/renameMusic.ts"), ...flags,
+      join(REPO, "src/processors", script), ...flags,
     ],
     cwd: SANDBOX, // manifests, logs and rm.lock are cwd-relative
     clearEnv: true,
@@ -253,6 +260,16 @@ async function smoke(): Promise<void> {
   for await (const f of walk(FOLDERS.backup, { includeDirs: false })) backups.push(f.name);
   check("originals are backed up", backups.includes("Dimly - Cliche.wav") && backups.includes("Gunpoint - Oh Ya.wav"));
 
+  await drop("collection", "Mungk - Sentinel.aiff", { artist: "Wrong", album: "", title: "" });
+  const retagged = async (...flags: string[]) => {
+    await runScript("retagFromFilename.ts", ["--only", "Mungk - Sentinel.aiff", ...flags], { quiet: true });
+    const { artist, title } = await readTags(join(FOLDERS.collection, "Mungk - Sentinel.aiff"));
+    return `${artist}/${title}`;
+  };
+  check("retag without --yes writes nothing", await retagged() === "Wrong/");
+  check("retag --yes fills only what is missing", await retagged("--yes") === "Wrong/Sentinel");
+  check("retag --overwrite replaces the rest", await retagged("--overwrite", "--yes") === "Mungk/Sentinel");
+
   await Deno.rename(FOLDERS.collection, `${FOLDERS.collection}-unplugged`);
   check("a missing Collection exits 75", (await runRename([], { quiet: true })).code === 75);
   await Deno.rename(`${FOLDERS.collection}-unplugged`, FOLDERS.collection);
@@ -287,6 +304,10 @@ switch (command) {
     Deno.exitCode = (await runRename(["--apply", path])).code;
     break;
   }
+  case "retag":
+    if (rest.some((f) => f.startsWith("--dir"))) fail("retag works on the sandbox Collection; leave --dir out");
+    Deno.exitCode = (await runScript("retagFromFilename.ts", rest)).code;
+    break;
   case "show":
     await show(rest[0]);
     break;

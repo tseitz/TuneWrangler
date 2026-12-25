@@ -1,6 +1,6 @@
 ---
 name: run-tunewrangler
-description: Run, test and drive TuneWrangler's main Deno tool, mainly the rename flow (deno task rM), against a throwaway music library. Use when asked to run rM, try a rename or parser change, see what a file would be named, check --apply, --auto or --suggest, or confirm a change works without touching the real Collection.
+description: Run, test and drive TuneWrangler's main Deno tool, mainly the rename flow (deno task rM) and retag, against a throwaway music library. Use when asked to run rM, try a rename or parser change, see what a file would be named, check --apply, --auto, --suggest or retag, or confirm a change works without touching the real Collection.
 ---
 
 # Run TuneWrangler
@@ -12,8 +12,9 @@ a sandbox: its own folders, `.env`, manifests and lock. Paths are relative to th
 **Don't try a change out with `deno task rM`.** It reads `.env`, so `--apply`, `--auto` and
 `--move` move real files into the real Collection.
 
-Not covered: `soundcloud_dl/`, `rekordbox/`, the nightly job, the other Deno tasks, and SoundCloud
-credit checks (the sandbox has no `track_index.json`).
+The rest has its own skills: `run-soundcloud-dl`, `run-rekordbox`, `run-nightly`. Not covered
+anywhere: `cF`, `ytRb`, `playlistImport`, `cli`, and SoundCloud credit checks (the sandbox has no
+`track_index.json`).
 
 ## Prerequisites
 
@@ -59,6 +60,7 @@ deno run -A .claude/skills/run-tunewrangler/driver.ts tree
 | `show [manifest]` | Each entry's decision, confidence, name and reasons |
 | `decide <source/src> <decision> [name]` | Edits the newest manifest |
 | `apply [manifest]` | `rM --apply`; refuses a manifest that points outside the sandbox |
+| `retag [flags]` | Runs `retag` over the sandbox Collection; writes only with `--yes` |
 | `tree` | Every sandbox file; Collection files with the tags they ended up with |
 
 The sandbox is `$TMPDIR/tunewrangler-sandbox`. Set `TW_SANDBOX` to use another folder, for example
