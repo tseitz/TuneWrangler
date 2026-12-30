@@ -113,6 +113,19 @@ export function remoteDownloadOutcome(lastRun: LastRun | null, dayStart: Date): 
   return lastRun.finished && !lastRun.stopped_early && !lastRun.error ? "done" : "gave_up";
 }
 
+/** A missed midnight run shows by noon; before that a slow night (3 tries of 3 hours) can still publish. */
+const DROPLET_QUIET_HOURS = 36;
+
+/** What to tell the user when the droplet has gone quiet, or null while it is on schedule. */
+export function dropletSilence(lastRun: LastRun | null, now: Date): string | null {
+  const started = Date.parse(lastRun?.run_started_at ?? "");
+  if (!Number.isFinite(started)) return "No droplet run record on Drive. Check logs/nightly/ on the droplet.";
+  const hours = Math.floor((now.getTime() - started) / 3_600_000);
+  return hours >= DROPLET_QUIET_HOURS
+    ? `Its last published run started ${hours} hours ago. Check logs/nightly/ on the droplet.`
+    : null;
+}
+
 export function settled(stage: StageState): boolean {
   return stage.status !== "pending";
 }

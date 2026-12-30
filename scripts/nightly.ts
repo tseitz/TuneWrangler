@@ -16,6 +16,7 @@ import { TryLaterError } from "../src/core/utils/errors.ts";
 import {
   coreSettled,
   downloadOutcome,
+  dropletSilence,
   embedUsable,
   freshState,
   type LastPrune,
@@ -314,6 +315,34 @@ async function writeReport(state: NightlyState): Promise<string[]> {
   return lines;
 }
 
+/** rclone's exit code for a missing file or folder. */
+const RCLONE_NOT_FOUND = [3, 4];
+
+/** Runs before the power and drive checks: a laptop that skips every night must still hear of it. */
+async function warnIfDropletSilent(remote: string): Promise<void> {
+  const marker = join(LOG_DIR, "droplet-notified");
+  const last = await Deno.readTextFile(marker).catch(() => "");
+  if (last.trim() === today) return;
+  try {
+    const rclone = Deno.env.get("TUNEWRANGLER_RCLONE_BIN") ?? "rclone";
+    const { code, stdout, stderr } = await new Deno.Command(rclone, {
+      args: ["cat", `${remote}/state/last_run.json`, "--contimeout", "10s", "--timeout", "30s", "--retries", "1"],
+      signal: AbortSignal.timeout(60_000),
+    }).output();
+    // Offline, most likely. The droplet's state is unknown, so say nothing about it.
+    if (code !== 0 && !RCLONE_NOT_FOUND.includes(code)) {
+      throw new Error(`rclone exited ${code}: ${new TextDecoder().decode(stderr).trim()}`);
+    }
+    const lastRun = code === 0 ? JSON.parse(new TextDecoder().decode(stdout)) as LastRun : null;
+    const silence = dropletSilence(lastRun, new Date());
+    if (silence && await notify("TuneWrangler: the droplet has gone quiet", silence)) {
+      await Deno.writeTextFile(marker, today);
+    }
+  } catch (e) {
+    console.error(`droplet check skipped: ${e instanceof Error ? e.message : e}`);
+  }
+}
+
 async function pruneOldLogs(): Promise<void> {
   const cutoff = Date.now() - KEEP_LOG_DAYS * 86_400_000;
   for await (const e of Deno.readDir(LOG_DIR)) {
@@ -331,6 +360,8 @@ async function main(): Promise<void> {
   } catch (e) {
     if (!(e instanceof Deno.errors.NotFound)) throw e;
   }
+
+  if (REMOTE) await warnIfDropletSilent(REMOTE);
 
   if (!force && Deno.build.os === "darwin" && onBattery(await capture("/usr/bin/pmset", ["-g", "batt"]))) {
     await gate("on battery");

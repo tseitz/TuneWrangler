@@ -2,6 +2,7 @@ import { assertEquals } from "jsr:@std/assert@^1";
 import {
   coreSettled,
   downloadOutcome,
+  dropletSilence,
   embedUsable,
   freshState,
   type LastRun,
@@ -181,6 +182,15 @@ Deno.test("a droplet run waits until one from today is published; an unclean one
   assertEquals(remoteDownloadOutcome(lastRun({ stopped_early: true }), dayStart), "gave_up");
   assertEquals(remoteDownloadOutcome(lastRun({ error: "boom" }), dayStart), "gave_up");
   assertEquals(remoteDownloadOutcome(lastRun({ run_started_at: "garbage" }), dayStart), "retry");
+});
+
+Deno.test("the droplet counts as quiet 36 hours after its last run started, or with no usable record", () => {
+  const quiet = (run: LastRun | null, now: string) => dropletSilence(run, new Date(now)) !== null;
+  const midnight = lastRun({ run_started_at: "2026-10-09T00:00:00-04:00" });
+  assertEquals(quiet(midnight, "2026-10-10T11:59:00-04:00"), false);
+  assertEquals(quiet(midnight, "2026-10-10T12:00:00-04:00"), true);
+  assertEquals(quiet(null, "2026-10-09T12:00:00-04:00"), true);
+  assertEquals(quiet(lastRun({ run_started_at: "garbage" }), "2026-10-09T12:00:00-04:00"), true);
 });
 
 Deno.test("a gave_up outcome settles the stage at once", () => {

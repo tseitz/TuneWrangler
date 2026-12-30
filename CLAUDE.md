@@ -251,7 +251,8 @@ hours for one. From the droplet's `track_index.json` it takes only soundcloud.co
 files now in that folder, never over a local entry: prune trusts those URLs. The droplet (`scripts/droplet/setup.sh` provisions it)
 runs `scripts/droplet/nightly.sh` from cron every 30 minutes: up to 3 download attempts a day,
 the bot Chrome shut down (`py --stop-chrome`) and files uploaded after each, the run record published only once the day settles. Laylo folders stay
-on the droplet and only new files go up. The bot's SoundCloud token refreshes wherever it is used,
+on the droplet and only new files go up. Every laptop poll, even on battery, checks the published
+record and sends one notification a day once its run started over 36 hours ago. The bot's SoundCloud token refreshes wherever it is used,
 so only one machine should download. Unset the variable to download on the laptop again. Under launchd the
 real `deno` binary (in mise's install folder)
 needs Full Disk Access for the external drive; a deno upgrade changes that path.

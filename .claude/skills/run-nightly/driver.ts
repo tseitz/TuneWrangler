@@ -342,6 +342,17 @@ async function smoke(): Promise<void> {
   check("and given up on after 3 attempts", await status("prune") === "gave_up", await stages());
   check("which the notification says", (await notices()).at(-1)?.includes("prune failed") ?? false, await notices());
 
+  await setStandIn("power", "battery");
+  const quiet = async () => (await notices()).filter((l) => l.includes("gone quiet")).length;
+  check("a droplet on schedule raises no alert", await quiet() === 0, await notices());
+  const record = join(DRIVE, "state/last_run.json");
+  const run = JSON.parse(await Deno.readTextFile(record));
+  await Deno.writeTextFile(record, JSON.stringify({ ...run, run_started_at: "2026-01-01T00:00:00" }));
+  await poll([], true);
+  check("a quiet droplet does, even on battery", await quiet() === 1, await notices());
+  await poll([], true);
+  check("but once a day", await quiet() === 1, await notices());
+
   const { output } = await diagnose(undefined, false, true);
   check("the diagnosis reads a failure and reports it", output.includes("diagnosis: Cliche: needs you"), output);
 
