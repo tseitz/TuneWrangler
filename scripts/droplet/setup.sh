@@ -9,7 +9,8 @@
 # TUNEWRANGLER_SC_CHROME_PROFILE_DIR outside the repo, so a re-clone keeps the bot's logins)
 # and the bot's oauth_token.json (never owner_token.json), make a "gdrive" rclone remote with
 # scope = drive.file and the laptop remote's own client_id (a drive.file token reaches only what
-# rclone made, which is all the job needs), and sign the bot in over VNC (deno task py --login).
+# rclone made, which is all the job needs; publish the client's Google app to "In production", or its
+# token dies after 7 days), and sign the bot in over VNC (deno task py --login).
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
