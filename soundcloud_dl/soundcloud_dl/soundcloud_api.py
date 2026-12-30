@@ -459,6 +459,23 @@ async def set_repost(page: Page, track_id: int, *, on: bool) -> tuple[bool, str]
     return await _write_v2(page, method, f"/me/track_reposts/{track_id}")
 
 
+def _is_media_url(url: httpx.URL) -> bool:
+    return url.scheme == "https" and url.host.endswith(".sndcdn.com")
+
+
+async def _get_media(client: httpx.AsyncClient, url: str) -> httpx.Response:
+    """The API answers with a redirect to a signed file; the file skips the per-byte proxy."""
+    resp = await client.get(url, follow_redirects=False)
+    target = resp.next_request
+    if target is None:
+        return resp
+    if not _is_media_url(target.url):
+        return await client.get(url)
+    # Its own client: the API one carries the proxy and the user's token.
+    async with httpx.AsyncClient(timeout=client.timeout) as direct:
+        return await direct.get(target.url)
+
+
 async def fetch_download(
     track: dict[str, Any], dest_dir: Path, track_title: str | None = None
 ) -> Path | None:
@@ -484,7 +501,7 @@ async def fetch_download(
         return None
 
     async with api_client() as client:
-        resp = await client.get(url)
+        resp = await _get_media(client, url)
         if resp.status_code != HTTPStatus.OK:
             # 401/403 here means the grant does not cover downloads; 404 means the artist
             # withdrew it between the playlist read and now. Neither is fatal to the run.
@@ -514,8 +531,9 @@ def _filename_from(content_disposition: str | None, track: dict[str, Any]) -> st
     """
     if content_disposition:
         m = re.search(r'filename\*?=(?:UTF-8\'\')?"?([^";]+)"?', content_disposition)
-        if m:
-            return m.group(1).strip()
+        # The uploader picks this name, so a path in it must not leave the download folder.
+        if m and (name := Path(m.group(1).strip()).name) not in ("", ".."):
+            return name
     title = track.get("title") or "track"
     safe = re.sub(r'[/\\:*?"<>|]', "_", str(title))[:120]
     return f"{safe}.mp3"
