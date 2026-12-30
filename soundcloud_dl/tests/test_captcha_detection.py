@@ -87,3 +87,34 @@ async def test_hidden_invisible_recaptcha_badge_is_not_a_challenge() -> None:
         await page.goto((FIXTURE_DIR / "captcha_recaptcha_invisible_badge.html").as_uri())
         assert await detect_captcha(page) is None
         await browser.close()
+
+
+_BADGE = (
+    '<div class="grecaptcha-badge" style="width: 256px; height: 60px; position: fixed; bottom: 14px">'
+    '<iframe width="256" height="60" src="about:blank?recaptcha/api2/anchor&amp;size=invisible">'
+    "</iframe></div>"
+)
+_PUZZLE = (
+    '<div style="visibility: %s">'
+    '<iframe width="400" height="580" src="about:blank?recaptcha/api2/bframe"></iframe></div>'
+)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("html", "expected"),
+    [
+        (_BADGE + _PUZZLE % "hidden", None),
+        (_BADGE + _PUZZLE % "visible", CaptchaKind.RECAPTCHA),
+    ],
+    ids=["badge on show", "badge plus its puzzle"],
+)
+async def test_a_visible_recaptcha_badge_blocks_only_once_it_challenges(
+    html: str, expected: CaptchaKind | None
+) -> None:
+    async with async_playwright() as pw:
+        browser = await pw.chromium.launch()
+        page = await browser.new_page()
+        await page.set_content(html)
+        assert await detect_captcha(page) == expected
+        await browser.close()
