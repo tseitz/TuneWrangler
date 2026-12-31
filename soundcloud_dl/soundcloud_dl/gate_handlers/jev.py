@@ -12,8 +12,11 @@ reads everything else off the page.
 
 from __future__ import annotations
 
+import contextlib
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
+
+from playwright.async_api import Error as PlaywrightError
 
 from soundcloud_dl.gate_handlers.droploud_session import signed_in_before_gate
 from soundcloud_dl.gate_handlers.judgment import JudgmentGateHandler
@@ -85,6 +88,25 @@ class TonedenJevHandler(JevHandler):
 
 class PumpYourSoundJevHandler(JevHandler):
     gate_slug = "pumpyoursound_jev"
+
+    async def _turn_guards(self, page: Page, dead_keys: set[str], last_key: str | None) -> None:
+        """Let its download page forward to the file host: read as leaving the gate, it was
+        backed out of every time, seconds before the file."""
+        if _forwards_to_the_file(page.url):
+            with contextlib.suppress(PlaywrightError):
+                await page.wait_for_url(
+                    lambda url: not _forwards_to_the_file(url),
+                    wait_until="domcontentloaded",
+                    timeout=_FORWARD_WAIT_MS,
+                )
+        await super()._turn_guards(page, dead_keys, last_key)
+
+
+_FORWARD_WAIT_MS = 30_000
+
+
+def _forwards_to_the_file(url: str) -> bool:
+    return urlparse(url).path.startswith("/fangate/download/")
 
 
 class FollowebJevHandler(JevHandler):

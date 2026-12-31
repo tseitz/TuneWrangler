@@ -295,6 +295,33 @@ async def test_pumpyoursounds_download_is_scrolled_to_past_the_channel_links() -
     assert [el["text"] for el in shown.values() if el["tag"] != "form"] == ["Download"]
 
 
+@pytest.mark.asyncio
+async def test_pumpyoursounds_download_page_is_left_to_forward_to_the_file(monkeypatch) -> None:
+    gate = "https://pumpyoursound.com/f/a/b/1"
+    file_page = "https://www.mediafire.com/file/x/song.wav/file"
+    handler = get_handler_for_url(gate)()
+    seen: list[str] = []
+
+    async def base_guards(_self, page, *_a) -> None:
+        seen.append(page.url)
+
+    monkeypatch.setattr(JudgmentGateHandler, "_turn_guards", base_guards)
+    page = types.SimpleNamespace(url=f"https://pumpyoursound.com/fangate/download/1?x={file_page}")
+
+    async def forwarded(leaves, **_k) -> None:
+        assert not leaves(page.url)
+        assert leaves(file_page)
+        page.url = file_page
+
+    page.wait_for_url = AsyncMock(side_effect=forwarded)
+    await handler._turn_guards(page, set(), None)
+    page.url = gate
+    await handler._turn_guards(page, set(), None)
+
+    assert seen == [file_page, gate]
+    page.wait_for_url.assert_awaited_once()
+
+
 def _client_answering(choice: str, confidence: float) -> tuple[MagicMock, dict]:
     sent: dict = {}
 
