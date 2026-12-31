@@ -273,7 +273,7 @@ def _on_screen(snapshot: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]
 
 
 _SIGN_IN_TEXT_RE = re.compile(r"\b(log[ -]?in|sign[ -]?in)\b", re.IGNORECASE)
-_SIGN_IN_PATH_RE = re.compile(r"(^|/)(log-?in|sign-?in)(/|$)", re.IGNORECASE)
+_SIGN_IN_PATH_RE = re.compile(r"(^|/)(log-?in|sign-?in|user-auth)(/|$)", re.IGNORECASE)
 # A gate that asks you to connect a streaming account is part of the gate, not a sign-in
 # to the gate's own site.
 _PROVIDER_RE = re.compile(
@@ -392,7 +392,7 @@ def _same_page(a: dict[str, dict[str, Any]], b: dict[str, dict[str, Any]]) -> bo
 
 #: Tags that make an element something a gate asks you to operate. A gate always offers at
 #: least one; a bare <a> to another site is part of the artwork, not the gate.
-_CONTROL_TAGS = frozenset({"button", "input", "textarea", "form", "label"})
+_CONTROL_TAGS = frozenset({"button", "input", "textarea", "form", "label", "div"})
 
 
 def _is_control(el: dict[str, Any]) -> bool:

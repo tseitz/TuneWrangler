@@ -167,7 +167,8 @@ const isCovered = (el) => {
 };
 """
 
-_SELECTOR = "a, button, input, textarea, form, label"
+# div.socBtn: pumpyoursound's "SoundCloud Follow", the step its gate waits on, is a bare div.
+_SELECTOR = "a, button, input, textarea, form, label, div.socBtn"
 
 
 def _js(body: str) -> str:

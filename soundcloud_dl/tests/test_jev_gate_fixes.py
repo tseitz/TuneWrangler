@@ -220,6 +220,7 @@ async def test_a_control_is_only_re_centred_once() -> None:
         (_el("j", tag="a", text="", href="/account/signin/"), True),
         (_el("k", tag="a", text="", href="/login?redirect=https://soundcloud.com/x"), True),
         (_el("l", tag="a", text="", href="https://secure.soundcloud.com/signin"), False),
+        (_el("m", tag="a", text="Subscribe this channel", href="/user-auth/?do=modals"), True),
         (_el("e", text="Login with SoundCloud"), False),
         (_el("f", text="Connect"), False),
         (_el("g", text="I did it"), False),
@@ -228,6 +229,17 @@ async def test_a_control_is_only_re_centred_once() -> None:
 )
 def test_is_sign_in(el, expected) -> None:
     assert _is_sign_in(el) is expected
+
+
+@pytest.mark.asyncio
+async def test_pumpyoursounds_follow_step_is_offered_though_it_is_a_div() -> None:
+    (el,) = await _snapshot_of(
+        '<div data-href="/auth/soundcloud-events/" class="cursor-pointer socBtn socBtn__soundcloud">'
+        "<div>SoundCloud Follow</div></div><div>not a button</div>"
+    )
+    assert el["text"] == "SoundCloud Follow"
+    assert el["visible"]
+    assert judgment_module._is_control(el)
 
 
 def _client_answering(choice: str, confidence: float) -> tuple[MagicMock, dict]:
