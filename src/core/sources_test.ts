@@ -201,11 +201,11 @@ Deno.test("buildSong: a title word starting with EP isn't cut", () => {
   assertEquals(buildSong("itunes", "A/B/01 T.m4a", "/i/", tags).finalFilename, "A - Show - EPISODE 1.m4a");
 });
 
-Deno.test("buildSong: a two-song release keeps only the other song in the album slot", () => {
+Deno.test("buildSong: a two-song release is named without its album", () => {
   for (
     const [artist, album, title, expected] of [
-      ["Simula", "Bare Riddim - Avarice - Single", "Avarice", "Simula - Bare Riddim - Avarice.m4a"],
-      ["Sortof Vague", "Hammerhead / Exit Strategy - Single", "Hammerhead", "Sortof Vague - Exit Strategy - Hammerhead.m4a"],
+      ["Simula", "Bare Riddim - Avarice - Single", "Avarice", "Simula - Avarice.m4a"],
+      ["Sortof Vague", "Hammerhead / Exit Strategy - Single", "Hammerhead", "Sortof Vague - Hammerhead.m4a"],
       ["Saigga", "Cyepher Tape/Summer 2026", "EVIL ALIEN DUBSTEP", "Saigga - Cyepher Tape x Summer 2026 - EVIL ALIEN DUBSTEP.m4a"],
       ["A", "One / Two / Three - EP", "Two", "A - One x Two x Three - Two.m4a"],
     ]

@@ -6,7 +6,7 @@
 - Remix credits and their brackets come out of the title: "(X Remix)", "(X Flip)", "(X Edit)", "(X Bootleg)", "(Original Mix)", "(club mix)", "(Dub Edit)", "(Radio Edit)", "(free download)".
 - Keep "(Extended Mix)", "(VIP)", "(Instrumental)" in the title.
 - Drop track numbers ("01 "), iTunes' " - Single" and " - EP" endings (with the dash), and an album that just repeats the title. "EP" that is part of a release's own name stays ("BURN EP", "Fake EP").
-- iTunes names a two-song release after both songs, joined with "/" or " - ". The album slot then holds only the other song: "Hammerhead / Exit Strategy - Single" gives "Sortof Vague - Exit Strategy - Hammerhead".
+- iTunes names a two-song release after both songs, joined with "/" or " - ". Drop that album: "Hammerhead" from "Hammerhead / Exit Strategy - Single" is "Sortof Vague - Hammerhead".
 - A VIP credited to the artist who already comes first is just "VIP", in the source's brackets: "[SEPTIK DUBZ VIP]" by SEPTIK DUBZ becomes "[VIP]".
 - Accented and special letters become plain ASCII where a plain equivalent exists (Ø→O, é→e, ū→u); keep scripts with no ASCII equivalent (大蛇丸) as they are.
 - Keep the artist's own capitalization; don't change case.
@@ -35,7 +35,7 @@ Wormhole Music Group - Fake Two Piece - Cheap Bastards.wav -> Fake Two Piece - W
 ILL GROOVE SOCIETY - Duality - Fallin'.aiff (Bandcamp) -> Duality - ILL GROOVE SOCIETY - Fallin'
 Bukez Finezt - BUKEZ BOOTLEGZ #1 - 02 Cam'Ron - Oh Boy (Bukez Finezt Jersey Club Bootleg Remix).aiff (Bandcamp) -> Bukez Finezt - Cam'Ron - Oh Boy
 Kursa - In The Distance - 01 Blasta.aiff (Bandcamp) -> Kursa - In The Distance - Blasta
-02 Avarice.m4a (artist "Simula", album "Bare Riddim - Avarice - Single") -> Simula - Bare Riddim - Avarice
+02 Avarice.m4a (artist "Simula", album "Bare Riddim - Avarice - Single") -> Simula - Avarice
 25 Round To Ya Speaker (feat. DRIIA) [Hoax Remix].m4a (artist "Hoax & Anaïs") -> Hoax - Hoax x Anais x DRIIA - Round To Ya Speaker
 SEPTIK DUBZ - NEKROTIK - BY THE SWORD [SEPTIK DUBZ VIP].wav -> SEPTIK DUBZ - NEKROTIK - BY THE SWORD [VIP]
 

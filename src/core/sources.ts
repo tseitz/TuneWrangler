@@ -146,16 +146,11 @@ function withoutColons(text: string): string {
   return text.replaceAll(":", "").replace(/\s+/g, " ").trim();
 }
 
-/**
- * A two-song release is named after both ("Hammerhead / Exit Strategy", "Bare Riddim - Avarice").
- * Returns the song that isn't `title`, or undefined when the album isn't one of these.
- */
-function otherSong(album: string, title: string): string | undefined {
+/** iTunes names a two-song release after both songs: "Hammerhead / Exit Strategy", "Bare Riddim - Avarice". */
+function isTwoSongRelease(album: string, title: string): boolean {
   const songs = dropReleaseType(withoutColons(album)).split(/\s?\/\s?| - /);
   const own = foldName(title);
-  if (songs.length !== 2 || !own) return undefined;
-  const index = songs.findIndex((song) => foldName(song) === own);
-  return index < 0 ? undefined : fixItunesLabeling(songs[1 - index]).trim();
+  return songs.length === 2 && own !== "" && songs.some((song) => foldName(song) === own);
 }
 
 function buildFromTags(src: string, dir: string, tags: EntryTags): Song {
@@ -175,7 +170,7 @@ function buildFromTags(src: string, dir: string, tags: EntryTags): Song {
   }
   song.checkWith();
   song.title = fixItunesLabeling(withoutColons(tags.title));
-  if (!song.remix) song.album = otherSong(tags.album, song.title) ?? song.album;
+  if (!song.remix && isTwoSongRelease(tags.album, song.title)) song.album = "";
 
   song.checkFeat();
   // A remix's album slot holds the original artists; otherwise it's the release's own title.
