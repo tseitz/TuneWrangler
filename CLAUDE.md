@@ -286,8 +286,10 @@ and moving to Deno 3 means editing the path in the plist.
 - **`chrome_bringup.py`** — Launches Chrome with `--remote-debugging-port`, attaches Playwright via CDP.
   `TUNEWRANGLER_SC_PROXY` sends it through a proxy; with `_PROXY_USER`/`_PROXY_PASSWORD` the
   credentials go in a generated extension (`proxy_auth.py`; needs Chrome for Testing), and
-  `{session}` in the user name keeps one exit IP per launch. SoundCloud API calls (httpx: token,
-  playlist, follow/like/repost/comment, prune) take the same proxy and the last launch's session.
+  `{session}` in the user name keeps one exit IP per launch. A few exits can't reach some hosts
+  (`ERR_TUNNEL_CONNECTION_FAILED`), so `main.py` checks the gate's host before the SoundCloud
+  actions and restarts Chrome on a new exit, up to twice per track.
+  SoundCloud API calls (httpx: token, playlist, follow/like/repost/comment, prune) take the same proxy and the last launch's session.
   Media and asset CDNs skip the proxy
   (`chrome_traffic.py`, billed per byte), and every launch loads a blocker extension that drops
   ad and tracker hosts in all tabs.

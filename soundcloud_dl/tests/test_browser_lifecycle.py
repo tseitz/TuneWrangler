@@ -89,7 +89,7 @@ async def test_tabs_that_cannot_be_read_keep_the_browser_up():
     # A context that has already dropped reports no pages, which is indistinguishable from
     # "nothing was open" — and closing on that guess is the exact thing the read guards.
     with _attached(launched=True, pages=[]) as mock_shutdown:
-        with patch.object(playwright_browser, "_tabs_left_for_a_person", return_value=None):
+        with patch.object(playwright_browser, "tabs_left_for_a_person", return_value=None):
             async with playwright_browser.attached_browser(headed=True):
                 pass
     mock_shutdown.assert_not_called()
@@ -102,7 +102,7 @@ async def test_a_tab_url_is_logged_without_its_query(caplog):
     context = MagicMock()
     context.pages = [_page("http://localhost:8080/callback?code=SECRET&state=ALSOSECRET")]
 
-    urls = playwright_browser._tabs_left_for_a_person(context)
+    urls = playwright_browser.tabs_left_for_a_person(context)
 
     assert urls == ["http://localhost:8080/callback"]
     assert "SECRET" not in repr(urls)

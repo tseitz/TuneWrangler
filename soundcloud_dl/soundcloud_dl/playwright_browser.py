@@ -64,6 +64,11 @@ _EMPTY_TAB_URLS = frozenset(
 )
 
 
+def close_browser() -> None:
+    """Shut Chrome down whoever started it and whatever tabs it holds."""
+    shutdown_chrome_on_port(CHROME_PROFILE_DIR, CHROME_DEBUG_PORT)
+
+
 @contextlib.asynccontextmanager
 async def attached_browser(
     *, headed: bool | None = None, audible: bool | None = None
@@ -140,7 +145,7 @@ async def attached_browser(
             try:
                 yield context
             finally:
-                held = _tabs_left_for_a_person(context)
+                held = tabs_left_for_a_person(context)
                 await browser.close()
     finally:
         if launched:
@@ -199,7 +204,7 @@ def _settle_browser(held: list[str] | None, *, headed: bool) -> None:
     shutdown_chrome_on_port(CHROME_PROFILE_DIR, CHROME_DEBUG_PORT)
 
 
-def _tabs_left_for_a_person(context: BrowserContext) -> list[str] | None:
+def tabs_left_for_a_person(context: BrowserContext) -> list[str] | None:
     """Where the run is leaving tabs open, or None when that could not be established.
 
     Read before the CDP connection drops, because a disconnected context reports no pages —

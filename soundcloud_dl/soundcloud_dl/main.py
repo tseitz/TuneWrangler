@@ -8,20 +8,22 @@ import re
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple
+from urllib.parse import urljoin, urlsplit
 
 if TYPE_CHECKING:
-    from playwright.async_api import Page
-
     from soundcloud_dl.soundcloud_actions import ActionResult
 
+from playwright.async_api import BrowserContext, Page
 from playwright.async_api import Error as PlaywrightError
 
 from soundcloud_dl import evidence, pending_follows, run_record
+from soundcloud_dl.chrome_bringup import ChromeBringupError
 from soundcloud_dl.comment_guard import keep_one_comment
 from soundcloud_dl.config import (
     ACTION_DELAY_MAX_MS,
     ACTION_DELAY_MIN_MS,
     CHROME_PROFILE_DIR,
+    CHROME_PROXY_AUTH,
     DELAY_SECONDS,
     DOWNLOAD_COMMENT,
     DOWNLOAD_DIR,
@@ -60,7 +62,12 @@ from soundcloud_dl.inspect_gate import inspect_gate
 from soundcloud_dl.logger import setup_logging
 from soundcloud_dl.playlist import TrackItem, extract_track_urls
 from soundcloud_dl.playlist_cache import load_cached_tracks, save_cached_tracks
-from soundcloud_dl.playwright_browser import attached_browser, is_browser_gone
+from soundcloud_dl.playwright_browser import (
+    attached_browser,
+    close_browser,
+    is_browser_gone,
+    tabs_left_for_a_person,
+)
 from soundcloud_dl.recorder import record
 from soundcloud_dl.resume import (
     TrackState,
@@ -103,6 +110,13 @@ class BrowserGoneError(RuntimeError):
     page open. Recording those as "failed" says the gate was tried and it was not.
     """
 
+
+class BadExitError(RuntimeError):
+    """Raised when the proxy's exit IP can't reach a gate. Only a new Chrome gets another exit."""
+
+
+#: New exits tried for one track before it is recorded as failed.
+_MAX_EXIT_SWAPS = 2
 
 #: Enough of a reason to act on later without going back to the log. Kept short because it
 #: is written per track into processed.json, which is read by eye.
@@ -499,6 +513,34 @@ def laylo_setup_problem() -> str | None:
     return laylo_config_problem() or gmail_problem()
 
 
+async def _goto_gate(page: Page, url: str) -> None:
+    try:
+        await page.goto(url, wait_until="domcontentloaded", timeout=30_000)
+    except PlaywrightError as e:
+        if _can_swap_exit() and "ERR_TUNNEL_CONNECTION_FAILED" in str(e):
+            msg = f"the proxy's exit IP can't reach {urlsplit(url).hostname}"
+            raise BadExitError(msg) from e
+        raise
+
+
+def _can_swap_exit() -> bool:
+    return CHROME_PROXY_AUTH is not None and "{session}" in CHROME_PROXY_AUTH[0]
+
+
+async def _check_exit(context: BrowserContext, gate_url: str) -> None:
+    """Raise BadExitError if the gate's host is out of reach; any other trouble is the gate's."""
+    page = await context.new_page()
+    try:
+        await _goto_gate(page, urljoin(gate_url, "/robots.txt"))
+    except PlaywrightError as e:
+        if is_browser_gone(e):
+            raise
+        logger.debug("Exit check on %s: %s", gate_url, _why(e))
+    finally:
+        with contextlib.suppress(PlaywrightError):
+            await page.close()
+
+
 async def _process_track(  # noqa: C901, PLR0911, PLR0912, PLR0915
     context: object, track: TrackItem, *, pause: bool = False, sc_actions: bool = False
 ) -> TrackOutcome:
@@ -580,6 +622,10 @@ async def _process_track(  # noqa: C901, PLR0911, PLR0912, PLR0915
             logger.warning("UNSUPPORTED | %s | %s", track_label, problem)
             return TrackOutcome("unsupported", problem[:_MAX_REASON_CHARS])
 
+        # Before the SoundCloud actions, which a retry on another exit would repeat.
+        if sc_actions and not rsvp_gate and _can_swap_exit():
+            await _check_exit(context, gate_url)  # type: ignore[arg-type]
+
         gate_attempted = True
         # After the blacklist check, because a gate we will not open must not cost
         # anything: the follow is given back but the comment is permanent and only the
@@ -595,7 +641,11 @@ async def _process_track(  # noqa: C901, PLR0911, PLR0912, PLR0915
                 into=actions,
             )
         page = await context.new_page()  # type: ignore[union-attr]
-        await page.goto(gate_url, wait_until="domcontentloaded", timeout=30_000)
+        if sc_actions and not rsvp_gate:
+            # The actions are spent, so no BadExitError from here: a swap would repeat them.
+            await page.goto(gate_url, wait_until="domcontentloaded", timeout=30_000)
+        else:
+            await _goto_gate(page, gate_url)
         final_url = page.url
         if final_url != gate_url:
             logger.info("Gate URL redirected: %s → %s", gate_url, final_url)
@@ -751,6 +801,9 @@ async def _process_track(  # noqa: C901, PLR0911, PLR0912, PLR0915
             await _save_debug_artifacts(page, track_label)
         logger.exception("FAILED | %s", track_label)
         return TrackOutcome("failed", _why(e))
+    except BadExitError:
+        terminal = "bad_exit"
+        raise
     except PlaywrightError as e:
         terminal = type(e).__name__
         if is_browser_gone(e):
@@ -805,6 +858,65 @@ async def _process_track(  # noqa: C901, PLR0911, PLR0912, PLR0915
                 logger.exception("Comment clean-up failed for %s", track_label)
 
 
+class _BatchBrowser:
+    """The batch's Chrome, replaceable mid-run by one on a new proxy exit."""
+
+    context: BrowserContext
+
+    def __init__(self, stack: contextlib.AsyncExitStack, *, forced: bool) -> None:
+        self._stack = stack
+        self._forced = forced
+
+    async def open(self) -> None:
+        self.context = await self._stack.enter_async_context(
+            attached_browser(headed=True if self._forced else None)
+        )
+        # --pause forces a window regardless of config, and the login guard has to ask
+        # about the browser it actually got, not the one the config asked for.
+        await _ensure_logged_in(self.context, headed=bool(self._forced or HEADED))
+
+    async def reopen_on_a_new_exit(self) -> None:
+        if held := tabs_left_for_a_person(self.context):
+            logger.warning("Closing %d tab(s) left open for you: %s", len(held), held)
+        await self._stack.aclose()
+        # Leaving the context keeps a Chrome with held tabs up, and reusing it keeps its exit.
+        close_browser()
+        await self.open()
+
+
+async def _process_with_exit_swaps(
+    browser: _BatchBrowser, track: TrackItem, *, pause: bool, sc_actions: bool
+) -> TrackOutcome:
+    swaps = 0
+    while True:
+        try:
+            return await asyncio.wait_for(
+                _process_track(browser.context, track, pause=pause, sc_actions=sc_actions),
+                timeout=TRACK_TIMEOUT_SECONDS,
+            )
+        except BadExitError as e:
+            if swaps == _MAX_EXIT_SWAPS:
+                logger.error("FAILED | %s | %s", track.title or track.url, e)  # noqa: TRY400
+                return TrackOutcome("failed", f"{e} ({swaps + 1} exits tried)")
+            logger.warning("%s; restarting Chrome on a new one", e)
+        swaps = await _swap_exit(browser, swaps)
+
+
+async def _swap_exit(browser: _BatchBrowser, used: int) -> int:
+    """Get a Chrome that can open SoundCloud; return the swaps used, failed ones included."""
+    while True:
+        used += 1
+        try:
+            await browser.reopen_on_a_new_exit()
+        except (PlaywrightError, ChromeBringupError) as e:
+            if used >= _MAX_EXIT_SWAPS:
+                msg = "no new proxy exit could open SoundCloud"
+                raise BrowserGoneError(msg) from e
+            logger.warning("The new exit failed too: %s", _why(e))
+        else:
+            return used
+
+
 async def _run_phase2(
     playlist_url: str,
     to_process: list[TrackItem],
@@ -819,12 +931,9 @@ async def _run_phase2(
     validate_phase2_config()
     needs_attention: list[tuple[TrackItem, TrackOutcome]] = []
 
-    # --pause forces a window regardless of config, and the login guard below has to ask
-    # about the browser it actually got, not the one the config asked for.
-    forced = pause or _laylo_ahead(to_process)
-    headed = bool(forced or HEADED)
-    async with attached_browser(headed=True if forced else None) as context:
-        await _ensure_logged_in(context, headed=headed)
+    async with contextlib.AsyncExitStack() as stack:
+        browser = _BatchBrowser(stack, forced=pause or _laylo_ahead(to_process))
+        await browser.open()
         # Before any track, so follows an earlier run held for a tab that has since been
         # dealt with do not sit on the account indefinitely.
         if sc_actions:
@@ -835,9 +944,8 @@ async def _run_phase2(
             logger.info("Phase 2 track %d/%d: %s", idx, len(to_process), track.url)
             with evidence.capture() as track_log:
                 try:
-                    outcome = await asyncio.wait_for(
-                        _process_track(context, track, pause=pause, sc_actions=sc_actions),
-                        timeout=TRACK_TIMEOUT_SECONDS,
+                    outcome = await _process_with_exit_swaps(
+                        browser, track, pause=pause, sc_actions=sc_actions
                     )
                 except TimeoutError:
                     # Playwright's TimeoutError subclasses its own Error, not this one, so a
