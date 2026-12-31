@@ -18,6 +18,7 @@ import {
   downloadOutcome,
   dropletSilence,
   embedUsable,
+  folderProblem,
   freshState,
   type LastPrune,
   type LastRun,
@@ -92,20 +93,6 @@ async function notify(title: string, body: string): Promise<boolean> {
   const { code } = await new Deno.Command("/usr/bin/osascript", { args: ["-e", script] }).output();
   if (code !== 0) console.error(`osascript exited ${code}; notification not shown: ${title}`);
   return code === 0;
-}
-
-/** NotFound is an unplugged drive (skip quietly); anything else is a real problem. */
-async function driveProblem(folder: string): Promise<"absent" | string | null> {
-  try {
-    for await (const _ of Deno.readDir(folder)) break;
-    return null;
-  } catch (e) {
-    if (e instanceof Deno.errors.NotFound) return "absent";
-    if (e instanceof Deno.errors.PermissionDenied) {
-      return `macOS blocked reading ${folder}. Grant Full Disk Access to ${Deno.execPath()}.`;
-    }
-    return `Could not read ${folder}: ${e}`;
-  }
 }
 
 async function chromeBusy(): Promise<boolean> {
@@ -369,9 +356,13 @@ async function main(): Promise<void> {
 
   const downloaded = Deno.env.get("TUNEWRANGLER_DOWNLOADED_PATH");
   if (!downloaded) throw new Error("TUNEWRANGLER_DOWNLOADED_PATH is not set");
-  const problem = await driveProblem(downloaded);
+  const problem = await folderProblem(downloaded, Deno.readDir);
   if (problem === "absent") await gate("drive not mounted");
   if (problem) throw new Error(problem);
+  // rM reads this too, and macOS guards it with a permission of its own.
+  const itunes = Deno.env.get("TUNEWRANGLER_ITUNES_PATH");
+  const itunesProblem = itunes ? await folderProblem(itunes, Deno.readDir) : null;
+  if (itunesProblem && itunesProblem !== "absent") throw new Error(itunesProblem);
 
   let release: () => Promise<void>;
   try {
@@ -441,9 +432,10 @@ try {
   console.error(message);
   const marker = join(LOG_DIR, "crash-notified");
   const last = await Deno.readTextFile(marker).catch(() => "");
-  if (last.trim() !== today) {
+  const notice = `${today} ${message}`.trim();
+  if (last.trim() !== notice) {
     await notify("TuneWrangler nightly can't run", message);
-    await Deno.writeTextFile(marker, today);
+    await Deno.writeTextFile(marker, notice);
   }
   Deno.exit(1);
 }

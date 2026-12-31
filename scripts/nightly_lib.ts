@@ -77,7 +77,7 @@ export function settle(
 
 /**
  * rM also exits 1 after an apply with some failures; a crash exits 1 too, but prints no summary.
- * A timeout is a drive too busy to list, not a broken run, so it costs no attempt.
+ * A timeout is a folder that couldn't be read in time, not a broken run, so it costs no attempt.
  */
 export function renameOutcome(exit: number, printedSummary: boolean, timedOut: boolean): Outcome {
   if (timedOut) return "retry";
@@ -88,6 +88,41 @@ export function renameOutcome(exit: number, printedSummary: boolean, timedOut: b
 /** embed exits 1 when some tracks failed; a crash exits 1 too, but prints no summary. */
 export function embedUsable(exit: number, printedSummary: boolean): boolean {
   return exit === 0 || (exit === 1 && printedSummary);
+}
+
+const FOLDER_WAIT_MS = 60_000;
+
+/**
+ * "absent", a message for the user, or null when the folder can be read. An unanswered macOS
+ * permission prompt blocks the read forever, and nobody sees the prompt with the lid shut.
+ */
+export async function folderProblem(
+  folder: string,
+  readDir: (path: string) => AsyncIterable<unknown>,
+  waitMs = FOLDER_WAIT_MS,
+): Promise<"absent" | string | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const waited = new Promise<string>((resolve) => {
+    timer = setTimeout(() =>
+      resolve(
+        `No answer reading ${folder}. macOS is probably asking to allow access: open the Mac and click Allow.`,
+      ), waitMs);
+  });
+  const read = async () => {
+    for await (const _ of readDir(folder)) break;
+    return null;
+  };
+  try {
+    return await Promise.race([read(), waited]);
+  } catch (e) {
+    if (e instanceof Deno.errors.NotFound) return "absent";
+    if (e instanceof Deno.errors.PermissionDenied) {
+      return `macOS blocked reading ${folder}. Grant Full Disk Access to ${Deno.execPath()}.`;
+    }
+    return `Could not read ${folder}: ${e}`;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export interface LastRun {

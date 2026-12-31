@@ -25,12 +25,14 @@
 
   <key>ProgramArguments</key>
   <array>
-    <string>/Users/tseitz/.local/share/mise/shims/deno</string>
+    <!-- Not the mise shim: macOS ties folder access to the program launchd starts, and every mise
+         upgrade counts as a new one, whose prompt nobody sees overnight. -->
+    <string>/Users/tseitz/.local/share/mise/installs/deno/2/bin/deno</string>
     <string>task</string>
     <string>nightly</string>
   </array>
 
-  <!-- The mise shims pick the tool versions from .mise.toml here. -->
+  <!-- For everything but Deno, the mise shims pick the tool versions from .mise.toml here. -->
   <key>WorkingDirectory</key>
   <string>/Users/tseitz/code/projects/TuneWrangler</string>
 

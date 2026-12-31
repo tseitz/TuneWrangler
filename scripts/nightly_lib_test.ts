@@ -1,9 +1,10 @@
-import { assertEquals } from "jsr:@std/assert@^1";
+import { assertEquals, assertStringIncludes } from "jsr:@std/assert@^1";
 import {
   coreSettled,
   downloadOutcome,
   dropletSilence,
   embedUsable,
+  folderProblem,
   freshState,
   type LastRun,
   lineAfter,
@@ -196,4 +197,19 @@ Deno.test("the droplet counts as quiet 36 hours after its last run started, or w
 Deno.test("a gave_up outcome settles the stage at once", () => {
   const stage = settle(freshState("d").stages.download, "gave_up", 0, "boom");
   assertEquals([stage.status, stage.attempts], ["gave_up", 1]);
+});
+
+Deno.test("a folder read that never answers is reported instead of hanging the poll", async () => {
+  const never = { [Symbol.asyncIterator]: () => ({ next: () => new Promise<IteratorResult<unknown>>(() => {}) }) };
+  assertStringIncludes((await folderProblem("/music", () => never, 10))!, "click Allow");
+});
+
+Deno.test("folderProblem tells an absent folder from a blocked one, and passes a readable one", async () => {
+  const failing = (error: Error) => () => ({
+    [Symbol.asyncIterator]: () => ({ next: () => Promise.reject<IteratorResult<unknown>>(error) }),
+  });
+  const empty = async function* () {};
+  assertEquals(await folderProblem("/music", failing(new Deno.errors.NotFound())), "absent");
+  assertStringIncludes((await folderProblem("/music", failing(new Deno.errors.PermissionDenied())))!, "Full Disk Access");
+  assertEquals(await folderProblem("/music", empty), null);
 });

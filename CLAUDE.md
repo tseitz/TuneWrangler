@@ -211,16 +211,16 @@ When changing `parser.ts`, run `deno task test` and inspect the corpus output fo
 `scripts/nightly.ts`, run by the LaunchAgent `scripts/com.tseitz.tunewrangler.nightly.plist`
 (install steps in its header) every 30 minutes and on every volume mount. Each poll passes a
 gate, in order: `logs/nightly/pause` absent → on AC power (never on battery; lid can be shut) →
-`TUNEWRANGLER_DOWNLOADED_PATH` readable → `logs/nightly/run.lock` free → today's stages not all
-settled. A skip writes `logs/nightly/gate.txt` and exits 0; an unreadable
-drive that isn't simply unplugged (macOS privacy block) notifies and exits 1.
+`TUNEWRANGLER_DOWNLOADED_PATH` and `TUNEWRANGLER_ITUNES_PATH` readable → `logs/nightly/run.lock` free → today's stages not all
+settled. A skip writes `logs/nightly/gate.txt` and exits 0; an unreadable folder that isn't simply
+missing (macOS blocks it, or its permission prompt goes unanswered for a minute) notifies and exits 1.
 
 Stages, with per-day state in `logs/nightly/state.json`: **download** (`deno task py --sc-actions`
 with the playlist cache off; done only when `last_run.json` says the batch finished) → **rename**
 (`rM --auto`; exit 1 still counts, 75 retries) → **prune** (`--prune-playlist --apply`, never
 `--allow-bulk`) and **tag** (`rb:tag embed`, `suggest --new-tag-precision 0.5 --skip-applied`,
 `apply --yes --db-keep 7`; waits while Rekordbox is open). A failing stage is retried on later
-polls, up to 3 attempts a day. A rename past 30 minutes (a busy drive) is killed and retried
+polls, up to 3 attempts a day. A rename past 30 minutes is killed and retried
 without costing an attempt, for up to 12 hours. Once download, rename and prune have settled, one macOS notification
 goes out and `logs/nightly/<date>.md` gets the report; output from every stage is in
 `logs/nightly/<date>.log` (kept 30 days). Once a day the report also counts tracks whose file name
@@ -255,9 +255,11 @@ runs `scripts/droplet/nightly.sh` from cron every 30 minutes: up to 3 download a
 the bot Chrome shut down (`py --stop-chrome`) and files uploaded after each, the run record published only once the day settles. Laylo folders stay
 on the droplet and only new files go up. Every laptop poll, even on battery, checks the published
 record and sends one notification a day once its run started over 36 hours ago. The bot's SoundCloud token refreshes wherever it is used,
-so only one machine should download. Unset the variable to download on the laptop again. Under launchd the
-real `deno` binary (in mise's install folder)
-needs Full Disk Access for the external drive; a deno upgrade changes that path.
+so only one machine should download. Unset the variable to download on the laptop again. The LaunchAgent
+starts the real `deno` binary (in mise's install folder), not the mise shim: macOS ties access to the
+external drive and the Music folder to the program launchd starts, and each mise upgrade counts as
+a new one. That binary needs Full Disk Access; a deno upgrade asks again,
+and moving to Deno 3 means editing the path in the plist.
 
 ## Architecture
 
