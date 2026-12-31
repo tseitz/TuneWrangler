@@ -157,3 +157,9 @@ Deno.test("a claude that never answers --version is skipped, not waited on", asy
     for (const [k, v] of saved) v === undefined ? Deno.env.delete(k) : Deno.env.set(k, v);
   }
 });
+
+Deno.test("a final dot alone isn't a rename", () => {
+  const parser = "S.Murk - The Yellow One - S.P.A.T.E.aiff";
+  const result = applySuggestion(entry(parser), { index: 0, name: "S.Murk - The Yellow One - S.P.A.T.E.", confident: true, why: "Same." }, undefined, "m", parser);
+  assertEquals([result.proposed, result.suggestion?.outcome], [parser, "agreed"]);
+});

@@ -190,3 +190,13 @@ Deno.test("buildSong: other version labels aren't remixers either", () => {
   const tags = { artist: "Hypho", album: "EP", title: "Track (Clean Edit)" };
   assertEquals(buildSong("itunes", "Hypho/EP/01 Track (Clean Edit).m4a", "/i/", tags).finalFilename, "Hypho - EP - Track.m4a");
 });
+
+Deno.test("buildSong: a doubled dash before EP leaves no stray dash", () => {
+  const tags = { artist: "Mellon", album: "Changes - - EP", title: "Nymph" };
+  assertEquals(buildSong("itunes", "Mellon/Changes - - EP/01 Nymph.m4a", "/i/", tags).finalFilename, "Mellon - Changes - Nymph.m4a");
+});
+
+Deno.test("buildSong: a title word starting with EP isn't cut", () => {
+  const tags = { artist: "A", album: "", title: "Show - EPISODE 1" };
+  assertEquals(buildSong("itunes", "A/B/01 T.m4a", "/i/", tags).finalFilename, "A - Show - EPISODE 1.m4a");
+});

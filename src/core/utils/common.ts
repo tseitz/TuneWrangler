@@ -105,8 +105,8 @@ export function checkIfDuplicate(song: Song, cache: MusicCache): boolean {
 }
 
 export function fixItunesLabeling(str: string): string {
-  str = str.replaceAll(" - Single", "");
-  str = str.replaceAll(" - EP", "");
+  str = str.replace(/(?: -)+ Single\b/g, "");
+  str = str.replace(/(?: -)+ EP\b/g, "");
   str = str.replaceAll(/\s?\/\s?/g, " x ");
   str = str.replaceAll(", ", " ");
   return str;

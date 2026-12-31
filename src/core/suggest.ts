@@ -269,7 +269,7 @@ export async function suggestNames(
   return { outputs, errors, costUsd };
 }
 
-/** Equal once the differences the user doesn't care about are folded away (extension, case, accents, joins). */
+/** Equal once the differences the user doesn't care about are folded away (extension, case, accents, joins, a final dot). */
 export function sameName(a: string, b: string): boolean {
   return foldForCompare(a) === foldForCompare(b);
 }
@@ -280,7 +280,8 @@ function foldForCompare(name: string): string {
     .toLowerCase()
     .replace(/\s*(?:&|,|\bfeat\.?|\bft\.?|\band\b|\+)\s*/g, " x ")
     .replace(/\s+/g, " ")
-    .trim();
+    .trim()
+    .replace(/\.+$/, "");
 }
 
 /** Why a name claude returned can't be used as a file name, or undefined when it can. */
