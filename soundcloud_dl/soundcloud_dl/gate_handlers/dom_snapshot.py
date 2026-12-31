@@ -90,7 +90,9 @@ const toggleOf = (el) => (
 );
 // Site furniture, never the gate. Recorded rather than dropped so a gate that does put a
 // control in its own header is still reachable through judgment.py's fallback.
-const CHROME_SEL = 'nav, [role="navigation"], [role="contentinfo"], [role="banner"]';
+// The classes are pumpyoursound's: the channel's profile links above its gate, and the ads below.
+const CHROME_SEL = 'nav, [role="navigation"], [role="contentinfo"], [role="banner"],'
+  + ' .profileInfo .topBox, .fangate-b0n0r0s, .moreFreeTrack';
 // A header or footer is site furniture only at page level, as in HTML's own landmark
 // rules. pl8list's dialog keeps its continue button in the dialog's <footer>.
 const SECTION_SEL = 'article, section, aside, main, dialog, [role="dialog"],'

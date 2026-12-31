@@ -244,19 +244,55 @@ async def test_pumpyoursounds_follow_step_is_offered_though_it_is_a_div() -> Non
 
 
 @pytest.mark.asyncio
-async def test_a_page_that_reloads_as_a_turn_begins_is_looked_at_again() -> None:
+@pytest.mark.parametrize(
+    ("second_look", "guard_checks"),
+    [("Page.evaluate: Execution context was destroyed", 3), ("Target page has been closed", 2)],
+)
+async def test_a_page_that_reloads_as_a_turn_begins_is_guarded_again(
+    second_look: str, guard_checks: int
+) -> None:
     handler = _handler()
+    handler._anchor_run = AsyncMock()
+    handler._watch_downloads = MagicMock()
+    handler._collect_download = AsyncMock(return_value=False)
+    handler._turn_guards = AsyncMock()
     handler._wait_while_busy = AsyncMock()
+    reload = PlaywrightError("Page.evaluate: Execution context was destroyed, most likely")
+    handler._begin_turn = AsyncMock(
+        side_effect=[reload, PlaywrightError(second_look), PlaywrightError("stop")]
+    )
     page = MagicMock()
     page.wait_for_load_state = AsyncMock()
-    reload = PlaywrightError("Page.evaluate: Execution context was destroyed, most likely")
-    handler._look = AsyncMock(side_effect=[reload, {"x": _el("x")}])
-    assert set(await handler._begin_turn(page, 1)) == {"x"}
-
-    handler._look = AsyncMock(side_effect=PlaywrightError("Target page has been closed"))
     with pytest.raises(PlaywrightError):
-        await handler._begin_turn(page, 2)
-    handler._look.assert_awaited_once()
+        await handler._run_steps(page, {})
+    assert handler._turn_guards.await_count == guard_checks
+
+
+_PUMPYOURSOUND = """
+<!doctype html><html><body><form id="gate">
+  <div class="profileInfo"><div class="topBox">
+    <button type="button">?</button><a href="/u/artist/1">Profile</a>
+  </div></div>
+  <div style="height: 1500px">artwork</div>
+  <div class="socBtn">SoundCloud Follow</div>
+  <input type="submit" value="Download">
+  <a class="fangate-b0n0r0s" href="/tool/">ad</a>
+  <div class="moreFreeTrack"><a href="/f/other/1">Get It</a></div>
+</form></body></html>
+"""
+
+
+@pytest.mark.asyncio
+async def test_pumpyoursounds_download_is_scrolled_to_past_the_channel_links() -> None:
+    handler = _handler()
+    async with async_playwright() as pw:
+        browser = await pw.chromium.launch()
+        page = await browser.new_page()
+        await page.set_content(_PUMPYOURSOUND)
+        snapshot = await handler._bring_gate_into_view(page, await handler._snapshot(page))
+        shown = judgment_module._on_screen(snapshot)
+        await browser.close()
+    assert [el["text"] for el in shown.values() if el["tag"] != "form"] == ["Download"]
 
 
 def _client_answering(choice: str, confidence: float) -> tuple[MagicMock, dict]:

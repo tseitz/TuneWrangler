@@ -109,7 +109,6 @@ _READY_POLL_ATTEMPTS = 30
 # stall one.
 _BUSY_WAIT_MS = 12_000
 _BUSY_BUDGET_MS = 60_000
-_RELOAD_RETRIES = 2
 
 # The gate is only declared stuck after several turns that moved nothing. One unchanged
 # turn is normal — an OAuth popup can still be resolving in another window.
@@ -1592,19 +1591,6 @@ class JudgmentGateHandler(GateHandler):
             return None
 
     async def _begin_turn(self, page: Page, i: int) -> dict[str, dict[str, Any]]:
-        for _ in range(_RELOAD_RETRIES):
-            try:
-                return await self._look(page, i)
-            except PlaywrightError as e:
-                if "context was destroyed" not in str(e):
-                    raise
-                # Pumpyoursound reloads once it has checked a step, seconds after the click.
-                logger.info("[%s] turn %d: page reloaded; looking again", self.gate_name, i)
-                await page.wait_for_load_state("domcontentloaded")
-                await self._wait_while_busy(page)
-        return await self._look(page, i)
-
-    async def _look(self, page: Page, i: int) -> dict[str, dict[str, Any]]:
         await self._repair_carousel(page)
         await self._note_requirements(page, i)
         snapshot = await self._snapshot(page)
@@ -1612,6 +1598,20 @@ class JudgmentGateHandler(GateHandler):
         snapshot = await self._uncover_gate_controls(page, snapshot)
         await self._log_turn(page, i, snapshot)
         return snapshot
+
+    async def _begin_turn_unless_reloaded(
+        self, page: Page, i: int
+    ) -> dict[str, dict[str, Any]] | None:
+        """None when the page reloaded underneath: pumpyoursound does once it has checked a
+        step. Never a second look here, since the turn's guards must see the new page first."""
+        try:
+            return await self._begin_turn(page, i)
+        except PlaywrightError as e:
+            if "context was destroyed" not in str(e):
+                raise
+            logger.info("[%s] turn %d: the page reloaded; starting over", self.gate_name, i)
+            await page.wait_for_load_state("domcontentloaded")
+            return None
 
     async def _bring_gate_into_view(
         self, page: Page, snapshot: dict[str, dict[str, Any]]
@@ -1624,7 +1624,13 @@ class JudgmentGateHandler(GateHandler):
         two social icons on the sleeve — and because that set was not empty, the fallback
         to the whole body never fired and the gate below the fold was never offered at all.
         """
-        if any(_is_control(el) for el in _on_screen(snapshot).values()):
+
+        # A form is not something to press, and pumpyoursound's wraps the whole gate, so part of
+        # it is always on screen.
+        def pressable(el: dict[str, Any]) -> bool:
+            return _is_control(el) and (el["tag"] != "form" or bool(el["step"]))
+
+        if any(pressable(el) for el in _on_screen(snapshot).values()):
             return snapshot
         below = [
             k
@@ -1632,7 +1638,7 @@ class JudgmentGateHandler(GateHandler):
             if el["visible"]
             and not el.get("chrome", False)
             and not el.get("onscreen", True)
-            and _is_control(el)
+            and pressable(el)
         ]
         if not below:
             return snapshot
@@ -1741,7 +1747,9 @@ class JudgmentGateHandler(GateHandler):
                 return results
             await self._turn_guards(page, dead_keys, last_key)
             await self._wait_while_busy(page)
-            snapshot = await self._begin_turn(page, i)
+            snapshot = await self._begin_turn_unless_reloaded(page, i)
+            if snapshot is None:
+                continue
             snapshot = await self._wait_for_the_gate_to_render(page, snapshot, i)
 
             # Before the model is asked anything: a field we hold a value for is not a
