@@ -109,6 +109,7 @@ _READY_POLL_ATTEMPTS = 30
 # stall one.
 _BUSY_WAIT_MS = 12_000
 _BUSY_BUDGET_MS = 60_000
+_RELOAD_RETRIES = 2
 
 # The gate is only declared stuck after several turns that moved nothing. One unchanged
 # turn is normal — an OAuth popup can still be resolving in another window.
@@ -1591,6 +1592,19 @@ class JudgmentGateHandler(GateHandler):
             return None
 
     async def _begin_turn(self, page: Page, i: int) -> dict[str, dict[str, Any]]:
+        for _ in range(_RELOAD_RETRIES):
+            try:
+                return await self._look(page, i)
+            except PlaywrightError as e:
+                if "context was destroyed" not in str(e):
+                    raise
+                # Pumpyoursound reloads once it has checked a step, seconds after the click.
+                logger.info("[%s] turn %d: page reloaded; looking again", self.gate_name, i)
+                await page.wait_for_load_state("domcontentloaded")
+                await self._wait_while_busy(page)
+        return await self._look(page, i)
+
+    async def _look(self, page: Page, i: int) -> dict[str, dict[str, Any]]:
         await self._repair_carousel(page)
         await self._note_requirements(page, i)
         snapshot = await self._snapshot(page)

@@ -144,6 +144,8 @@ async def _busy_on(html: str) -> str | None:
         ("<button>UNLOCKING...</button>", "UNLOCKING..."),
         ("<p>Verifying…</p>", "Verifying…"),
         ('<button><svg class="animate-spin" width="10" height="10"></svg></button>', "spinner"),
+        ('<div id="preloader"><p>logo</p></div>', "spinner"),
+        ('<div id="preloader" style="display: none"><p>logo</p></div>', None),
         ("<button>Connect &amp; unlock</button>", None),
         ("<p>By downloading this track you agree to join the email list and more...</p>", None),
         ('<div style="display:none"><div class="spinner">x</div></div>', None),

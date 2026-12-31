@@ -167,8 +167,9 @@ const isCovered = (el) => {
 };
 """
 
-# div.socBtn: pumpyoursound's "SoundCloud Follow", the step its gate waits on, is a bare div.
-_SELECTOR = "a, button, input, textarea, form, label, div.socBtn"
+# div.socBtn: pumpyoursound's "SoundCloud Follow", the step its gate waits on, is a bare div. It
+# loses data-href once done, and pressing it again does nothing.
+_SELECTOR = "a, button, input, textarea, form, label, div.socBtn[data-href]"
 
 
 def _js(body: str) -> str:
@@ -266,7 +267,7 @@ BUSY_JS = _js("""
   __HELPERS__
   const STATUS = /\\b\\w+ing\\s*(\\.{3}|…)$/i;
   // Not role="progressbar": gaterush's step indicator is one, and is always on screen.
-  const SPIN = '[aria-busy="true"], .animate-spin, [class*="spinner"]';
+  const SPIN = '[aria-busy="true"], .animate-spin, [class*="spinner"], #preloader';
   for (const el of document.querySelectorAll(SPIN)) {
     if (isVisible(el) && onScreen(el)) return 'spinner';
   }

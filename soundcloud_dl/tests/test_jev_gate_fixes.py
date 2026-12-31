@@ -9,6 +9,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from playwright.async_api import Error as PlaywrightError
 from playwright.async_api import async_playwright
 
 from soundcloud_dl.gate_handlers import GateNotSupportedError, get_handler_for_url
@@ -235,11 +236,27 @@ def test_is_sign_in(el, expected) -> None:
 async def test_pumpyoursounds_follow_step_is_offered_though_it_is_a_div() -> None:
     (el,) = await _snapshot_of(
         '<div data-href="/auth/soundcloud-events/" class="cursor-pointer socBtn socBtn__soundcloud">'
-        "<div>SoundCloud Follow</div></div><div>not a button</div>"
+        '<div>SoundCloud Follow</div></div><div class="socBtn">a step already done</div>'
     )
     assert el["text"] == "SoundCloud Follow"
     assert el["visible"]
     assert judgment_module._is_control(el)
+
+
+@pytest.mark.asyncio
+async def test_a_page_that_reloads_as_a_turn_begins_is_looked_at_again() -> None:
+    handler = _handler()
+    handler._wait_while_busy = AsyncMock()
+    page = MagicMock()
+    page.wait_for_load_state = AsyncMock()
+    reload = PlaywrightError("Page.evaluate: Execution context was destroyed, most likely")
+    handler._look = AsyncMock(side_effect=[reload, {"x": _el("x")}])
+    assert set(await handler._begin_turn(page, 1)) == {"x"}
+
+    handler._look = AsyncMock(side_effect=PlaywrightError("Target page has been closed"))
+    with pytest.raises(PlaywrightError):
+        await handler._begin_turn(page, 2)
+    handler._look.assert_awaited_once()
 
 
 def _client_answering(choice: str, confidence: float) -> tuple[MagicMock, dict]:
