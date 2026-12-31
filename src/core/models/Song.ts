@@ -1,5 +1,5 @@
 import * as path from "@std/path";
-import { normalizeUnicode, normalizeFilename } from "../utils/unicode.ts";
+import { foldName, normalizeUnicode, normalizeFilename } from "../utils/unicode.ts";
 import { NAMES_WITH_AMPERSAND } from "../../config/artistNames.ts";
 
 /** "(Dub Edit)", "(Club Mix)": a version of the track, not a remixer's credit. */
@@ -388,6 +388,9 @@ export class Song {
       console.log(`Album: ${album}`);
       this.album = album.slice(0, /(\(|\[)/g.exec(album)!.index).trim();
     }
+
+    this.title = this.title.replace(/([(\[])([^()[\]]+) (VIP)([)\]])/i, (credit, open, name, vip, close) =>
+      foldName(name) && foldName(name) === foldName(this.artist) ? `${open}${vip}${close}` : credit);
 
     return this;
   }

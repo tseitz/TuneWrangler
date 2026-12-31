@@ -149,9 +149,11 @@ SoundCloud credits. Per entry:
 - agrees (ignoring case, extension, accents, `&`/`x`) → parser's name kept; a `review` becomes `apply`
 - confident rename → Claude's name, cleaned like the parser's, becomes `proposed` and is applied;
   the parser's stays in `parser_output`, so the corpus logs it as a parser bug to fix
-- unsure, or the call failed → parser's name and decision unchanged
-- a rename that adds a word not in the file's name, tags or credits, or isn't 2–3 parts, counts
-  as unsure — Claude may only reorder and clean up (this also stops a file name steering the batch)
+- unsure but different → Claude's name is used, the decision is unchanged (a `review` stays one)
+- the call failed → parser's name and decision unchanged
+- a rename that adds a word not in the file's name, tags or credits, or isn't 2–3 parts, is
+  refused and the parser's name kept — Claude may only reorder and clean up (this also stops a
+  file name steering the batch)
 - a Jev downgrade, or a SoundCloud credit still missing from the name, stays `review`
 - in `--auto`, a purchase Claude never answered for (failed call, budget spent) waits as `review`
 

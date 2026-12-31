@@ -75,11 +75,15 @@ Deno.test("claude can't overrule a Jev downgrade or a missing SoundCloud credit"
   assertEquals([credited.proposed, credited.decision], ["A x Missing Artist - B.wav", "apply"]);
 });
 
-Deno.test("an unsure answer keeps the parser's name and decision, even when it repeats the parser's name", () => {
+Deno.test("an unsure answer's name is used, but doesn't settle a review", () => {
   for (const name of ["B - A", "A - B"]) {
     const result = fold(entry("A - B.wav", "review"), name, { confident: false });
-    assertEquals([result.proposed, result.decision, result.suggestion?.outcome], ["A - B.wav", "review", "unsure"], name);
+    assertEquals([result.proposed, result.decision, result.suggestion?.outcome], [`${name}.wav`, "review", "unsure"], name);
   }
+});
+
+Deno.test("an unsure answer that adds a word is still refused", () => {
+  assertEquals(fold(entry("A - B.wav"), "Evil - A - B", { confident: false }).proposed, "A - B.wav");
 });
 
 Deno.test("a failed call or an unsafe name keeps the parser's name and decision", () => {

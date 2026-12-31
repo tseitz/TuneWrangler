@@ -104,9 +104,12 @@ export function checkIfDuplicate(song: Song, cache: MusicCache): boolean {
   return cache.has(song);
 }
 
+export function dropReleaseType(str: string): string {
+  return str.replace(/(?: -)+ (?:Single|EP)\b/g, "");
+}
+
 export function fixItunesLabeling(str: string): string {
-  str = str.replace(/(?: -)+ Single\b/g, "");
-  str = str.replace(/(?: -)+ EP\b/g, "");
+  str = dropReleaseType(str);
   str = str.replaceAll(/\s?\/\s?/g, " x ");
   str = str.replaceAll(", ", " ");
   return str;

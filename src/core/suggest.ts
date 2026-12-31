@@ -309,7 +309,8 @@ function heldForReview(entry: ManifestEntry, name: string): boolean {
  * Folds claude's answer onto an entry. Claude decides when it disagrees and is confident: its
  * name becomes `proposed` (the parser's stays in `parser_output`, which the corpus counts as a
  * parser bug to fix). Agreeing or confident renaming settles a parser `review` as `apply`. An
- * unsure answer or a failure leaves the parser's name and decision as they were.
+ * unsure name is used too, but leaves the decision alone. A failure, or a name that adds words or
+ * has the wrong number of parts, leaves the parser's name and decision as they were.
  */
 /**
  * True when `name` has a word that isn't in the file's own name, tags or credits. Claude may only
@@ -348,8 +349,8 @@ export function applySuggestion(
   const sameAsParser = sameName(raw, parser_name);
   const parts = raw.split(" - ").length;
   const odd = !sameAsParser && (parts < 2 || parts > 3 || inventsWords(raw, `${sourceText} ${parser_name}`));
-  if (!output.confident || odd) {
-    const said = sameAsParser ? "unsure too" : `unsure, suggested "${raw}" — kept the parser's name`;
+  if (odd || (!output.confident && sameAsParser)) {
+    const said = sameAsParser ? "unsure too" : `suggested "${raw}", which can't be used — kept the parser's name`;
     return {
       ...entry,
       reasons: [...entry.reasons, `claude: ${said}`],
@@ -361,6 +362,14 @@ export function applySuggestion(
   const name = sameAsParser ? parser_name : `${normalizeFilename(raw)}${extname(parser_name)}`;
   const decision = entry.decision === "review" && !heldForReview(entry, name) ? "apply" : entry.decision;
   const suggestion = { ...base, parser_name, model, name };
+  if (!output.confident) {
+    return {
+      ...entry,
+      proposed: name,
+      reasons: [...entry.reasons, `claude: unsure, renamed from "${parser_name}" — ${output.why}`],
+      suggestion: { ...suggestion, outcome: "unsure" },
+    };
+  }
   if (sameAsParser) {
     return { ...entry, decision, reasons: [...entry.reasons, "claude: agrees"], suggestion: { ...suggestion, outcome: "agreed" } };
   }

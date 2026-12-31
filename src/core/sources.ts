@@ -5,7 +5,8 @@ import { Semaphore } from "./models/Semaphore.ts";
 import { type EntryTags, isTagSource, type Source } from "./manifest.ts";
 import { parseBandcampSong, parseDownloadedSong } from "./parser.ts";
 import { readTags } from "./tagging.ts";
-import { fixItunesLabeling, isProcessable, setFinalDownloadedSongName } from "./utils/common.ts";
+import { foldName } from "./utils/unicode.ts";
+import { dropReleaseType, fixItunesLabeling, isProcessable, setFinalDownloadedSongName } from "./utils/common.ts";
 
 export interface SourceFile {
   source: Source;
@@ -145,6 +146,18 @@ function withoutColons(text: string): string {
   return text.replaceAll(":", "").replace(/\s+/g, " ").trim();
 }
 
+/**
+ * A two-song release is named after both ("Hammerhead / Exit Strategy", "Bare Riddim - Avarice").
+ * Returns the song that isn't `title`, or undefined when the album isn't one of these.
+ */
+function otherSong(album: string, title: string): string | undefined {
+  const songs = dropReleaseType(withoutColons(album)).split(/\s?\/\s?| - /);
+  const own = foldName(title);
+  if (songs.length !== 2 || !own) return undefined;
+  const index = songs.findIndex((song) => foldName(song) === own);
+  return index < 0 ? undefined : fixItunesLabeling(songs[1 - index]).trim();
+}
+
 function buildFromTags(src: string, dir: string, tags: EntryTags): Song {
   const folder = dirname(src);
   const song = new Song(basename(src), folder === "." ? dir : `${dir}${folder}/`);
@@ -162,6 +175,7 @@ function buildFromTags(src: string, dir: string, tags: EntryTags): Song {
   }
   song.checkWith();
   song.title = fixItunesLabeling(withoutColons(tags.title));
+  if (!song.remix) song.album = otherSong(tags.album, song.title) ?? song.album;
 
   song.checkFeat();
   // A remix's album slot holds the original artists; otherwise it's the release's own title.
